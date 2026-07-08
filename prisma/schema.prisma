@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String
+  passwordHash   String
+  createdAt      DateTime  @default(now())
+  createdRecipes Recipe[]  @relation("CreatedBy")
+  updatedRecipes Recipe[]  @relation("UpdatedBy")
+  comments       Comment[]
+}
+
+model Recipe {
+  id          String             @id @default(cuid())
+  title       String
+  description String             @default("")
+  cuisine     String             @default("")
+  servings    Int                @default(4)
+  prepMin     Int                @default(0)
+  cookMin     Int                @default(0)
+  imageUrl    String?
+  isFavorite  Boolean            @default(false)
+  createdBy   User               @relation("CreatedBy", fields: [createdById], references: [id])
+  createdById String
+  updatedBy   User?              @relation("UpdatedBy", fields: [updatedById], references: [id])
+  updatedById String?
+  ingredients RecipeIngredient[]
+  steps       RecipeStep[]
+  tags        RecipeTag[]
+  comments    Comment[]
+  planEntries MealPlanEntry[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+}
+
+model RecipeStep {
+  id       String @id @default(cuid())
+  recipe   Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  recipeId String
+  order    Int
+  text     String
+
+  @@index([recipeId])
+}
+
+model Tag {
+  id      String      @id @default(cuid())
+  name    String      @unique
+  recipes RecipeTag[]
+}
+
+model RecipeTag {
+  recipe   Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  recipeId String
+  tag      Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  tagId    String
+
+  @@id([recipeId, tagId])
+}
+
+enum MatchStatus {
+  PENDING
+  MATCHED
+  LOW_CONFIDENCE
+  MANUAL
+  UNMATCHED
+}
+
+model Ingredient {
+  id              String             @id @default(cuid())
+  name            String             @unique
+  fdcId           Int?
+  matchStatus     MatchStatus        @default(PENDING)
+  matchScore      Float?
+  manualNutrition Json?
+  onHand          Boolean            @default(false)
+  nutrition       NutritionCache?    @relation(fields: [fdcId], references: [fdcId])
+  recipeLines     RecipeIngredient[]
+  createdAt       DateTime           @default(now())
+}
+
+model NutritionCache {
+  fdcId       Int          @id
+  description String
+  dataType    String
+  nutrients   Json
+  portions    Json
+  density     Float?
+  fetchedAt   DateTime     @default(now())
+  ingredients Ingredient[]
+}
+
+model RecipeIngredient {
+  id           String     @id @default(cuid())
+  recipe       Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  recipeId     String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id])
+  ingredientId String
+  quantity     Float
+  unit         String
+  note         String     @default("")
+  order        Int
+
+  @@index([recipeId])
+  @@index([ingredientId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  recipeId  String
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([recipeId])
+}
+
+enum Slot {
+  BREAKFAST
+  LUNCH
+  DINNER
+}
+
+model MealPlanEntry {
+  id       String   @id @default(cuid())
+  date     DateTime @db.Date
+  slot     Slot
+  recipe   Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  recipeId String
+  servings Int
+
+  @@index([date])
+}
+
+model ShoppingListItem {
+  id        String   @id @default(cuid())
+  name      String
+  quantity  Float?
+  unit      String   @default("")
+  checked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+}

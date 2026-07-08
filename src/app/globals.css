@@ -1,0 +1,154 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-paper font-body text-ink antialiased;
+    background-image: radial-gradient(
+      ellipse 80% 60% at 50% -10%,
+      rgba(232, 160, 92, 0.10),
+      transparent 70%
+    );
+  }
+  /* paper grain */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+    opacity: 0.04;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  ::selection {
+    background: rgba(188, 75, 38, 0.22);
+  }
+  h1, h2, h3, h4 {
+    @apply font-display;
+  }
+}
+
+@layer components {
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-olive-deep;
+    font-family: var(--font-body);
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-terracotta px-5 py-2.5 text-sm font-semibold text-cream shadow-warm transition-all duration-200 hover:bg-terracotta-deep hover:shadow-lift active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-line bg-transparent px-4 py-2 text-sm font-medium text-ink transition-all duration-200 hover:border-terracotta hover:text-terracotta active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-icon {
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-full border border-line text-ink-soft transition-all duration-200 hover:border-terracotta hover:text-terracotta active:scale-90;
+  }
+  .input {
+    @apply w-full rounded-xl border border-line bg-cream px-3.5 py-2.5 text-[15px] text-ink shadow-none transition placeholder:text-ink-faint focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/15;
+  }
+  .label {
+    @apply mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-soft;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full bg-olive-wash px-3 py-1 text-xs font-medium text-olive-deep transition-colors;
+  }
+  .chip-terracotta {
+    @apply inline-flex items-center gap-1 rounded-full bg-terracotta-wash px-3 py-1 text-xs font-medium text-terracotta-deep;
+  }
+  .card {
+    @apply rounded-soft border border-line-soft bg-cream shadow-warm;
+  }
+  .rule {
+    @apply my-6 flex items-center gap-3 text-line;
+  }
+  .rule::before,
+  .rule::after {
+    content: "";
+    @apply h-px flex-1 bg-line;
+  }
+}
+
+/* ── Motion ─────────────────────────────────────────────────── */
+
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.page-enter {
+  animation: pageIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.rise {
+  animation: riseIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes qtyPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.22); color: #bc4b26; }
+  100% { transform: scale(1); }
+}
+.qty-pop {
+  display: inline-block;
+  animation: qtyPop 0.4s ease;
+}
+
+@keyframes checkIn {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* ingredient / step check-off */
+.ing-box {
+  @apply relative mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border-2 border-line bg-cream transition-all duration-200;
+}
+.ing-row:hover .ing-box {
+  border-color: #bc4b26;
+}
+.ing-done .ing-box {
+  @apply border-terracotta bg-terracotta;
+}
+.ing-check {
+  animation: checkIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ing-text {
+  position: relative;
+  transition: color 0.3s;
+}
+.ing-text::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 55%;
+  height: 1.5px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ing-done .ing-text {
+  color: #9c8b7a;
+}
+.ing-done .ing-text::after {
+  transform: scaleX(1);
+}
+
+/* image zoom on card hover */
+.img-zoom {
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.group:hover .img-zoom {
+  transform: scale(1.045);
+}
+
+/* hide scrollbars on horizontal chip rows */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
