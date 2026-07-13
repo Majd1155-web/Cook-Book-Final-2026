@@ -1,5 +1,6 @@
 import Link from "next/link";
 import AutoRefresh from "@/components/AutoRefresh";
+import FridgeSnap from "@/components/FridgeSnap";
 import { IconSparkle } from "@/components/Icons";
 import PantryManager from "@/components/PantryManager";
 import { requireUser } from "@/lib/auth";
@@ -25,6 +26,8 @@ export default async function PantryPage() {
           Tap what you have on hand — the book suggests what you can cook tonight.
         </p>
       </div>
+
+      <FridgeSnap />
 
       <PantryManager
         ingredients={ingredients.map((i) => ({ id: i.id, name: i.name, onHand: i.onHand }))}

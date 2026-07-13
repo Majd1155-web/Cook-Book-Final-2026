@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import AutoRefresh from "@/components/AutoRefresh";
 import Comments from "@/components/Comments";
+import CookJournal from "@/components/CookJournal";
 import DeleteRecipeButton from "@/components/DeleteRecipeButton";
 import FavoriteButton from "@/components/FavoriteButton";
 import FixMatchSection, { type FlaggedIngredient } from "@/components/FixMatch";
@@ -23,7 +24,13 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
   return { title: recipe?.title ?? "Recipe" };
 }
 
-export default async function RecipePage({ params }: { params: { id: string } }) {
+export default async function RecipePage({
+  params,
+  searchParams,
+}: {
+  params: { id: string };
+  searchParams: { cooked?: string };
+}) {
   const user = await requireUser();
   const recipe = await getRecipe(params.id);
   if (!recipe) notFound();
@@ -95,6 +102,9 @@ export default async function RecipePage({ params }: { params: { id: string } })
           )}
 
           <div className="mt-7 flex items-center gap-2">
+            <Link href={`/recipes/${recipe.id}/cook`} className="btn-primary">
+              <IconFlame size={16} /> Start cooking
+            </Link>
             <FavoriteButton
               recipeId={recipe.id}
               isFavorite={recipe.isFavorite}
@@ -160,6 +170,20 @@ export default async function RecipePage({ params }: { params: { id: string } })
 
           <FixMatchSection items={fixItems} recipeId={recipe.id} />
 
+          <CookJournal
+            recipeId={recipe.id}
+            currentUserId={user.id}
+            autoOpen={searchParams.cooked === "1"}
+            logs={recipe.cookLogs.map((l) => ({
+              id: l.id,
+              rating: l.rating,
+              note: l.note,
+              photoUrl: l.photoUrl,
+              cookedAt: l.cookedAt.toISOString(),
+              user: l.user,
+            }))}
+          />
+
           <Comments
             recipeId={recipe.id}
             currentUserId={user.id}
@@ -171,6 +195,16 @@ export default async function RecipePage({ params }: { params: { id: string } })
             }))}
           />
         </div>
+      </div>
+
+      {/* mobile sticky cook bar */}
+      <div className="fixed inset-x-0 bottom-[calc(4.1rem+env(safe-area-inset-bottom))] z-30 px-4 md:hidden">
+        <Link
+          href={`/recipes/${recipe.id}/cook`}
+          className="btn-primary w-full !py-3.5 !text-base shadow-warm-lg"
+        >
+          <IconFlame size={18} /> Start cooking
+        </Link>
       </div>
 
       {/* ── related ── */}

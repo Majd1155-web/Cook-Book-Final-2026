@@ -9,23 +9,23 @@ import {
   IconBook,
   IconCalendar,
   IconCart,
-  IconHome,
   IconLogout,
   IconPlus,
+  IconSparkle,
 } from "./Icons";
 
 const LINKS = [
-  { href: "/", label: "Home", icon: IconHome, exact: true },
   { href: "/recipes", label: "Recipes", icon: IconBook },
   { href: "/pantry", label: "Pantry", icon: IconBasket },
+  { href: "/ideas", label: "Ideas", icon: IconSparkle },
   { href: "/plan", label: "Plan", icon: IconCalendar },
   { href: "/shopping", label: "Shopping", icon: IconCart },
 ];
 
 export default function SiteNav({ userName }: { userName: string }) {
   const pathname = usePathname();
-  const isActive = (href: string, exact?: boolean) =>
-    exact ? pathname === href : pathname === href || pathname.startsWith(href + "/");
+  const isActive = (href: string) =>
+    pathname === href || pathname.startsWith(href + "/");
 
   const [first, ...rest] = APP_NAME.split("&");
   const wordmark =
@@ -50,7 +50,7 @@ export default function SiteNav({ userName }: { userName: string }) {
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex">
-            {LINKS.slice(1).map(({ href, label }) => (
+            {LINKS.map(({ href, label }) => (
               <Link
                 key={href}
                 href={href}
@@ -90,8 +90,9 @@ export default function SiteNav({ userName }: { userName: string }) {
       {/* mobile bottom tab bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line-soft bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         <div className="mx-auto flex max-w-md items-stretch justify-around">
-          {LINKS.map(({ href, label, icon: Icon, exact }) => {
-            const active = isActive(href, exact);
+          {LINKS.map(({ href, label, icon: Icon }) => {
+            const active = isActive(href);
+            const isIdeas = href === "/ideas";
             return (
               <Link
                 key={href}
@@ -100,7 +101,17 @@ export default function SiteNav({ userName }: { userName: string }) {
                   active ? "text-terracotta" : "text-ink-faint"
                 }`}
               >
-                <Icon size={21} strokeWidth={active ? 2.2 : 1.8} />
+                {isIdeas ? (
+                  <span
+                    className={`-mt-4 mb-0.5 flex h-11 w-11 items-center justify-center rounded-full shadow-lift transition-transform active:scale-90 ${
+                      active ? "bg-terracotta-deep text-cream" : "bg-terracotta text-cream"
+                    }`}
+                  >
+                    <Icon size={20} strokeWidth={2} />
+                  </span>
+                ) : (
+                  <Icon size={21} strokeWidth={active ? 2.2 : 1.8} />
+                )}
                 {label}
               </Link>
             );

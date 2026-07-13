@@ -49,11 +49,14 @@ export default async function HomePage() {
             : `${recipeCount} recipe${recipeCount === 1 ? "" : "s"} in the book so far — written by the two of us, one dinner at a time.`}
         </p>
         <div className="mt-7 flex flex-wrap gap-3">
-          <Link href="/recipes/new" className="btn-primary">
+          <Link href="/ideas" className="btn-primary">
+            <IconSparkle size={16} /> Ask the chef
+          </Link>
+          <Link href="/recipes/new" className="btn-ghost">
             <IconPlus size={16} /> Add a recipe
           </Link>
           <Link href="/pantry" className="btn-ghost">
-            <IconSparkle size={16} /> What can I make?
+            What can I make?
           </Link>
         </div>
       </section>

@@ -5,8 +5,9 @@ export default withAuth({
 });
 
 export const config = {
-  // Protect everything except auth endpoints, the login page, and static assets.
+  // Protect everything except auth endpoints, the login page, and static assets
+  // (PWA manifest + icons must stay public so phones can install the app).
   matcher: [
-    "/((?!api/auth|login|_next/static|_next/image|favicon.ico|icon.svg|manifest).*)",
+    "/((?!api/auth|login|_next/static|_next/image|favicon\\.ico|icon\\.svg|manifest\\.json|.*\\.png$).*)",
   ],
 };

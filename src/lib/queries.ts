@@ -80,6 +80,11 @@ export async function getRecipe(id: string) {
         orderBy: { createdAt: "asc" },
         include: { user: { select: { id: true, name: true } } },
       },
+      cookLogs: {
+        orderBy: { cookedAt: "desc" },
+        take: 20,
+        include: { user: { select: { id: true, name: true } } },
+      },
     },
   });
 }

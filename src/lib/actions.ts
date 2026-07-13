@@ -209,6 +209,38 @@ export async function retryMatch(ingredientId: string, recipeId?: string) {
   if (recipeId) revalidatePath(`/recipes/${recipeId}`);
 }
 
+/* ── Kitchen diary (cook logs) ────────────────────────────────── */
+
+export async function logCook(
+  recipeId: string,
+  rating: number,
+  note: string,
+  photoUrl?: string | null
+) {
+  const user = await requireUser();
+  const r = Math.max(1, Math.min(5, Math.round(rating)));
+  await prisma.cookLog.create({
+    data: {
+      recipeId,
+      userId: user.id,
+      rating: r,
+      note: note.trim().slice(0, 1000),
+      photoUrl: photoUrl || null,
+    },
+  });
+  revalidatePath(`/recipes/${recipeId}`);
+  revalidatePath("/");
+}
+
+export async function deleteCookLog(logId: string) {
+  const user = await requireUser();
+  const log = await prisma.cookLog.findUnique({ where: { id: logId } });
+  if (!log || log.userId !== user.id) return;
+  await prisma.cookLog.delete({ where: { id: logId } });
+  revalidatePath(`/recipes/${log.recipeId}`);
+  revalidatePath("/");
+}
+
 /* ── Pantry ───────────────────────────────────────────────────── */
 
 export async function setOnHand(ingredientId: string, onHand: boolean) {
@@ -227,6 +259,23 @@ export async function addPantryIngredient(name: string) {
     create: { name: clean, onHand: true },
   });
   revalidatePath("/pantry");
+}
+
+/** Bulk-add detected ingredients (Fridge Snap) as on-hand. */
+export async function addManyPantry(names: string[]) {
+  await requireUser();
+  const clean = Array.from(
+    new Set(names.map((n) => n.toLowerCase().trim()).filter((n) => n && n.length <= 80))
+  ).slice(0, 40);
+  for (const name of clean) {
+    await prisma.ingredient.upsert({
+      where: { name },
+      update: { onHand: true },
+      create: { name, onHand: true },
+    });
+  }
+  revalidatePath("/pantry");
+  return { added: clean.length };
 }
 
 export async function clearPantry() {

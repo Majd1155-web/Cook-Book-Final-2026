@@ -2,14 +2,17 @@
 
 /** The full recipe editor — used for both create and edit. */
 import Image from "next/image";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { saveRecipe, type RecipeInput } from "@/lib/actions";
+import type { AiRecipeDraft } from "@/lib/ai";
+import { takeDraft } from "@/lib/draft";
 import { UNITS } from "@/lib/units";
 import {
   IconArrowDown,
   IconArrowUp,
   IconCamera,
   IconPlus,
+  IconSparkle,
   IconX,
 } from "./Icons";
 
@@ -71,6 +74,63 @@ export default function RecipeForm({
   const [uploading, setUploading] = useState(false);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
+
+  /* ── AI drafts (Ideas wizard / URL import) ── */
+  const [banner, setBanner] = useState<string | null>(null);
+  const [importUrl, setImportUrl] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  function applyDraft(d: AiRecipeDraft, message: string) {
+    setTitle(d.title);
+    setDescription(d.description);
+    setCuisine(d.cuisine);
+    setServings(d.servings);
+    setPrepMin(d.prepMin);
+    setCookMin(d.cookMin);
+    setTags(d.tags);
+    setSteps(d.steps.length ? d.steps : [""]);
+    setRows(
+      d.ingredients.map((ing) => ({
+        key: keyCounter++,
+        quantity: String(ing.quantity),
+        unit: ing.unit,
+        name: ing.name,
+        note: ing.note ?? "",
+      }))
+    );
+    setBanner(message);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  useEffect(() => {
+    if (initial) return;
+    const d = takeDraft();
+    if (d) applyDraft(d, "Loaded from Ideas — give it a once-over, tweak anything, then save.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function importFromUrl() {
+    const url = importUrl.trim();
+    if (!url) return;
+    setImporting(true);
+    setImportError(null);
+    try {
+      const res = await fetch("/api/ai/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Import failed");
+      applyDraft(data.draft, "Imported — check the quantities, then save.");
+      setImportUrl("");
+    } catch (e) {
+      setImportError(e instanceof Error ? e.message : "Import failed");
+    } finally {
+      setImporting(false);
+    }
+  }
 
   /* ── helpers ── */
 
@@ -144,6 +204,45 @@ export default function RecipeForm({
 
   return (
     <div className="mx-auto max-w-3xl space-y-10">
+      {/* URL import (new recipes only) */}
+      {!initial && (
+        <section className="card space-y-2 p-4">
+          <p className="eyebrow flex items-center gap-1.5">
+            <IconSparkle size={13} /> Import from a link
+          </p>
+          <div className="flex gap-2">
+            <input
+              className="input flex-1"
+              type="url"
+              placeholder="Paste any recipe URL — AI fills the form"
+              value={importUrl}
+              onChange={(e) => setImportUrl(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && importFromUrl()}
+              disabled={importing}
+            />
+            <button
+              className="btn-primary shrink-0 !px-4"
+              onClick={importFromUrl}
+              disabled={importing || !importUrl.trim()}
+            >
+              {importing ? "Reading…" : "Import"}
+            </button>
+          </div>
+          {importError && <p className="text-sm text-terracotta-deep">{importError}</p>}
+        </section>
+      )}
+
+      {banner && (
+        <div className="rise flex items-center justify-between gap-3 rounded-soft border border-olive/40 bg-olive-wash px-4 py-3">
+          <p className="flex items-center gap-2 text-sm text-olive-deep">
+            <IconSparkle size={15} /> {banner}
+          </p>
+          <button className="text-olive-deep/60 hover:text-olive-deep" onClick={() => setBanner(null)}>
+            <IconX size={14} />
+          </button>
+        </div>
+      )}
+
       {/* basics */}
       <section className="space-y-5">
         <div>
@@ -285,63 +384,76 @@ export default function RecipeForm({
         </div>
         <div className="space-y-2">
           {rows.map((row, i) => (
-            <div key={row.key} className="flex items-center gap-2">
+            <div
+              key={row.key}
+              className="rounded-xl border border-line-soft bg-cream/60 p-2 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0"
+            >
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="220"
+                  className="input !w-20 !px-2.5 text-right tabular-nums"
+                  value={row.quantity}
+                  onChange={(e) =>
+                    setRows(rows.map((r) => (r.key === row.key ? { ...r, quantity: e.target.value } : r)))
+                  }
+                />
+                <select
+                  className="input !w-[92px] !px-2"
+                  value={row.unit}
+                  onChange={(e) =>
+                    setRows(rows.map((r) => (r.key === row.key ? { ...r, unit: e.target.value } : r)))
+                  }
+                >
+                  {UNITS.map((u) => (
+                    <option key={u.key} value={u.key}>
+                      {u.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  placeholder="chicken thigh"
+                  list="ingredient-names"
+                  className="input min-w-0 flex-1"
+                  value={row.name}
+                  onChange={(e) =>
+                    setRows(rows.map((r) => (r.key === row.key ? { ...r, name: e.target.value } : r)))
+                  }
+                />
+                <input
+                  placeholder="note"
+                  className="input hidden !w-32 sm:block"
+                  value={row.note}
+                  onChange={(e) =>
+                    setRows(rows.map((r) => (r.key === row.key ? { ...r, note: e.target.value } : r)))
+                  }
+                />
+                <div className="flex shrink-0">
+                  <button className="btn-icon !h-8 !w-7 !border-0" title="Move up" onClick={() => setRows(move(rows, i, i - 1))}>
+                    <IconArrowUp size={14} />
+                  </button>
+                  <button className="btn-icon !h-8 !w-7 !border-0" title="Move down" onClick={() => setRows(move(rows, i, i + 1))}>
+                    <IconArrowDown size={14} />
+                  </button>
+                  <button
+                    className="btn-icon !h-8 !w-7 !border-0 hover:!text-terracotta-deep"
+                    title="Remove"
+                    onClick={() => setRows(rows.length > 1 ? rows.filter((r) => r.key !== row.key) : rows)}
+                  >
+                    <IconX size={14} />
+                  </button>
+                </div>
+              </div>
               <input
-                type="number"
-                min={0}
-                step="any"
-                placeholder="220"
-                className="input !w-20 !px-2.5 text-right tabular-nums"
-                value={row.quantity}
-                onChange={(e) =>
-                  setRows(rows.map((r) => (r.key === row.key ? { ...r, quantity: e.target.value } : r)))
-                }
-              />
-              <select
-                className="input !w-[92px] !px-2"
-                value={row.unit}
-                onChange={(e) =>
-                  setRows(rows.map((r) => (r.key === row.key ? { ...r, unit: e.target.value } : r)))
-                }
-              >
-                {UNITS.map((u) => (
-                  <option key={u.key} value={u.key}>
-                    {u.label}
-                  </option>
-                ))}
-              </select>
-              <input
-                placeholder="chicken thigh"
-                list="ingredient-names"
-                className="input min-w-0 flex-1"
-                value={row.name}
-                onChange={(e) =>
-                  setRows(rows.map((r) => (r.key === row.key ? { ...r, name: e.target.value } : r)))
-                }
-              />
-              <input
-                placeholder="note"
-                className="input hidden !w-32 sm:block"
+                placeholder="note (optional) — e.g. finely chopped"
+                className="input mt-1.5 w-full !py-1.5 !text-sm sm:hidden"
                 value={row.note}
                 onChange={(e) =>
                   setRows(rows.map((r) => (r.key === row.key ? { ...r, note: e.target.value } : r)))
                 }
               />
-              <div className="flex shrink-0">
-                <button className="btn-icon !h-8 !w-7 !border-0" title="Move up" onClick={() => setRows(move(rows, i, i - 1))}>
-                  <IconArrowUp size={14} />
-                </button>
-                <button className="btn-icon !h-8 !w-7 !border-0" title="Move down" onClick={() => setRows(move(rows, i, i + 1))}>
-                  <IconArrowDown size={14} />
-                </button>
-                <button
-                  className="btn-icon !h-8 !w-7 !border-0 hover:!text-terracotta-deep"
-                  title="Remove"
-                  onClick={() => setRows(rows.length > 1 ? rows.filter((r) => r.key !== row.key) : rows)}
-                >
-                  <IconX size={14} />
-                </button>
-              </div>
             </div>
           ))}
         </div>
