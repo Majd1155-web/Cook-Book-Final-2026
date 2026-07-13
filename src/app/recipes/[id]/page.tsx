@@ -19,10 +19,7 @@ import { getRecipe, getRelatedRecipes } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
-  const recipe = await getRecipe(params.id).catch(() => null);
-  return { title: recipe?.title ?? "Recipe" };
-}
+export const metadata: Metadata = { title: "Recipe" };
 
 export default async function RecipePage({
   params,
@@ -32,11 +29,11 @@ export default async function RecipePage({
   searchParams: { cooked?: string };
 }) {
   const user = await requireUser();
-  const recipe = await getRecipe(params.id);
+  const recipe = await getRecipe(user.householdId, params.id);
   if (!recipe) notFound();
 
   const nutrition = computeRecipeNutrition(recipe.ingredients, recipe.servings);
-  const related = await getRelatedRecipes(recipe.id);
+  const related = await getRelatedRecipes(user.householdId, recipe.id);
 
   const actionableKinds = new Set(["unmatched", "low-confidence", "no-conversion"]);
   const flaggedIds = new Set(

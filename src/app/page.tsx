@@ -4,28 +4,31 @@ import { prisma } from "@/lib/db";
 import { cardInclude } from "@/lib/queries";
 import { toISODate } from "@/lib/format";
 import RecipeCard from "@/components/RecipeCard";
+import TourLauncher from "@/components/TourLauncher";
 import { IconCalendar, IconPlus, IconSparkle } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const user = await requireUser();
+  const hh = user.householdId;
   const today = new Date(`${toISODate(new Date())}T00:00:00.000Z`);
 
-  const [recent, favorites, todayPlan, recipeCount] = await Promise.all([
-    prisma.recipe.findMany({ include: cardInclude, orderBy: { createdAt: "desc" }, take: 6 }),
+  const [household, recent, favorites, todayPlan, recipeCount] = await Promise.all([
+    prisma.household.findUnique({ where: { id: hh }, select: { name: true, users: { select: { id: true } } } }),
+    prisma.recipe.findMany({ where: { householdId: hh }, include: cardInclude, orderBy: { createdAt: "desc" }, take: 6 }),
     prisma.recipe.findMany({
-      where: { isFavorite: true },
+      where: { householdId: hh, isFavorite: true },
       include: cardInclude,
       orderBy: { updatedAt: "desc" },
       take: 3,
     }),
     prisma.mealPlanEntry.findMany({
-      where: { date: today },
+      where: { householdId: hh, date: today },
       include: { recipe: { select: { id: true, title: true } } },
       orderBy: { slot: "asc" },
     }),
-    prisma.recipe.count(),
+    prisma.recipe.count({ where: { householdId: hh } }),
   ]);
 
   const firstName = (user.name ?? "").split(" ")[0] || "you";
@@ -46,9 +49,9 @@ export default async function HomePage() {
         <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-ink-soft">
           {recipeCount === 0
             ? "The book is empty and waiting. Add the first recipe and it becomes ours."
-            : `${recipeCount} recipe${recipeCount === 1 ? "" : "s"} in the book so far — written by the two of us, one dinner at a time.`}
+            : `${recipeCount} recipe${recipeCount === 1 ? "" : "s"} in ${household?.name ?? "the book"} — written ${(household?.users.length ?? 1) > 1 ? "together" : "by you"}, one dinner at a time.`}
         </p>
-        <div className="mt-7 flex flex-wrap gap-3">
+        <div data-tour="home-actions" className="mt-7 flex flex-wrap gap-3">
           <Link href="/ideas" className="btn-primary">
             <IconSparkle size={16} /> Ask the chef
           </Link>
@@ -58,6 +61,7 @@ export default async function HomePage() {
           <Link href="/pantry" className="btn-ghost">
             What can I make?
           </Link>
+          <TourLauncher />
         </div>
       </section>
 

@@ -8,20 +8,49 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+// ── Tenancy
+
+model Household {
+  id            String             @id @default(cuid())
+  name          String
+  inviteCode    String             @unique
+  createdAt     DateTime           @default(now())
+  users         User[]
+  recipes       Recipe[]
+  tags          Tag[]
+  pantryItems   PantryItem[]
+  planEntries   MealPlanEntry[]
+  shoppingItems ShoppingListItem[]
+}
+
+enum Role {
+  OWNER
+  MEMBER
+}
+
 model User {
-  id             String    @id @default(cuid())
-  email          String    @unique
+  id             String         @id @default(cuid())
+  email          String         @unique
   name           String
   passwordHash   String
-  createdAt      DateTime  @default(now())
-  createdRecipes Recipe[]  @relation("CreatedBy")
-  updatedRecipes Recipe[]  @relation("UpdatedBy")
+  household      Household      @relation(fields: [householdId], references: [id])
+  householdId    String
+  role           Role           @default(MEMBER)
+  createdAt      DateTime       @default(now())
+  createdRecipes Recipe[]       @relation("CreatedBy")
+  updatedRecipes Recipe[]       @relation("UpdatedBy")
   comments       Comment[]
   cookLogs       CookLog[]
+  healthProfile  HealthProfile?
+  coachMessages  CoachMessage[]
 }
+
+// ── Recipes
 
 model Recipe {
   id          String             @id @default(cuid())
+  household   Household          @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  householdId String
   title       String
   description String             @default("")
   cuisine     String             @default("")
@@ -42,6 +71,8 @@ model Recipe {
   cookLogs    CookLog[]
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
+
+  @@index([householdId])
 }
 
 model RecipeStep {
@@ -55,9 +86,13 @@ model RecipeStep {
 }
 
 model Tag {
-  id      String      @id @default(cuid())
-  name    String      @unique
-  recipes RecipeTag[]
+  id          String      @id @default(cuid())
+  household   Household   @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  householdId String
+  name        String
+  recipes     RecipeTag[]
+
+  @@unique([householdId, name])
 }
 
 model RecipeTag {
@@ -68,6 +103,8 @@ model RecipeTag {
 
   @@id([recipeId, tagId])
 }
+
+// ── Shared nutrition dictionary (global, non-sensitive)
 
 enum MatchStatus {
   PENDING
@@ -84,9 +121,9 @@ model Ingredient {
   matchStatus     MatchStatus        @default(PENDING)
   matchScore      Float?
   manualNutrition Json?
-  onHand          Boolean            @default(false)
   nutrition       NutritionCache?    @relation(fields: [fdcId], references: [fdcId])
   recipeLines     RecipeIngredient[]
+  pantryItems     PantryItem[]
   createdAt       DateTime           @default(now())
 }
 
@@ -116,6 +153,20 @@ model RecipeIngredient {
   @@index([ingredientId])
 }
 
+// ── Household pantry
+
+model PantryItem {
+  household    Household  @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  householdId  String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  ingredientId String
+  addedAt      DateTime   @default(now())
+
+  @@id([householdId, ingredientId])
+}
+
+// ── Social
+
 model Comment {
   id        String   @id @default(cuid())
   recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
@@ -126,23 +177,6 @@ model Comment {
   createdAt DateTime @default(now())
 
   @@index([recipeId])
-}
-
-enum Slot {
-  BREAKFAST
-  LUNCH
-  DINNER
-}
-
-model MealPlanEntry {
-  id       String   @id @default(cuid())
-  date     DateTime @db.Date
-  slot     Slot
-  recipe   Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
-  recipeId String
-  servings Int
-
-  @@index([date])
 }
 
 model CookLog {
@@ -160,11 +194,81 @@ model CookLog {
   @@index([cookedAt])
 }
 
+// ── Planning
+
+enum Slot {
+  BREAKFAST
+  LUNCH
+  DINNER
+}
+
+model MealPlanEntry {
+  id          String    @id @default(cuid())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  householdId String
+  date        DateTime  @db.Date
+  slot        Slot
+  recipe      Recipe    @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  recipeId    String
+  servings    Int
+
+  @@index([householdId, date])
+}
+
 model ShoppingListItem {
+  id          String    @id @default(cuid())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  householdId String
+  name        String
+  quantity    Float?
+  unit        String    @default("")
+  checked     Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  @@index([householdId])
+}
+
+// ── Health
+
+enum Sex {
+  FEMALE
+  MALE
+}
+
+enum Activity {
+  SEDENTARY
+  LIGHT
+  MODERATE
+  ACTIVE
+  VERY_ACTIVE
+}
+
+enum Goal {
+  LOSE
+  MAINTAIN
+  GAIN
+}
+
+model HealthProfile {
   id        String   @id @default(cuid())
-  name      String
-  quantity  Float?
-  unit      String   @default("")
-  checked   Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String   @unique
+  sex       Sex
+  birthYear Int
+  heightCm  Float
+  weightKg  Float
+  activity  Activity @default(LIGHT)
+  goal      Goal     @default(MAINTAIN)
+  updatedAt DateTime @updatedAt
+}
+
+model CoachMessage {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  role      String // "user" | "assistant"
+  content   String
   createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

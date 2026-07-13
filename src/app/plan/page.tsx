@@ -13,7 +13,7 @@ export const metadata = { title: "Meal plan" };
 const SLOTS = ["BREAKFAST", "LUNCH", "DINNER"] as const;
 
 export default async function PlanPage({ searchParams }: { searchParams: { week?: string } }) {
-  await requireUser();
+  const user = await requireUser();
 
   const monday = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.week ?? "")
     ? weekStart(new Date(`${searchParams.week}T00:00:00.000Z`))
@@ -22,8 +22,9 @@ export default async function PlanPage({ searchParams }: { searchParams: { week?
   const todayISO = toISODate(new Date());
 
   const [entries, recipes] = await Promise.all([
-    getWeekPlan(monday),
+    getWeekPlan(user.householdId, monday),
     prisma.recipe.findMany({
+      where: { householdId: user.householdId },
       select: { id: true, title: true, servings: true },
       orderBy: { title: "asc" },
     }),
@@ -77,7 +78,7 @@ export default async function PlanPage({ searchParams }: { searchParams: { week?
       </div>
 
       {/* board */}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-7 xl:gap-3">
+      <div data-tour="plan-board" className="grid gap-4 md:grid-cols-2 xl:grid-cols-7 xl:gap-3">
         {days.map((day) => {
           const iso = toISODate(day);
           const isToday = iso === todayISO;

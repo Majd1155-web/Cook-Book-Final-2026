@@ -14,16 +14,16 @@ export default async function RecipesPage({
 }: {
   searchParams: { q?: string; tag?: string; cuisine?: string; maxTime?: string; fav?: string };
 }) {
-  await requireUser();
+  const user = await requireUser();
   const [recipes, facets] = await Promise.all([
-    getRecipes({
+    getRecipes(user.householdId, {
       q: searchParams.q,
       tag: searchParams.tag,
       cuisine: searchParams.cuisine,
       maxTime: searchParams.maxTime ? Number(searchParams.maxTime) : undefined,
       fav: searchParams.fav === "1",
     }),
-    getFacets(),
+    getFacets(user.householdId),
   ]);
 
   return (
@@ -40,6 +40,7 @@ export default async function RecipesPage({
         </Link>
       </div>
 
+      <div data-tour="recipes-filters">
       <Suspense>
         <Filters
           tags={facets.tags
@@ -48,9 +49,10 @@ export default async function RecipesPage({
           cuisines={facets.cuisines}
         />
       </Suspense>
+      </div>
 
       {recipes.length === 0 ? (
-        <div className="card flex flex-col items-center gap-4 px-6 py-20 text-center">
+        <div data-tour="recipes-grid" className="card flex flex-col items-center gap-4 px-6 py-20 text-center">
           <p className="font-display text-2xl italic text-ink-soft">Nothing on this page yet.</p>
           <p className="max-w-sm text-sm text-ink-faint">
             Try different filters — or write the recipe this search was hoping to find.
@@ -60,7 +62,7 @@ export default async function RecipesPage({
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div data-tour="recipes-grid" className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {recipes.map((r, i) => (
             <RecipeCard key={r.id} recipe={r} index={i} />
           ))}

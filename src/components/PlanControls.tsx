@@ -138,7 +138,7 @@ export function SendToShopping({ mondayISO }: { mondayISO: string }) {
   const [added, setAdded] = useState<number | null>(null);
 
   return (
-    <div className="flex items-center gap-3">
+    <div data-tour="plan-shop" className="flex items-center gap-3">
       {added !== null && (
         <p className="rise text-sm text-olive-deep">
           {added === 0 ? (

@@ -1,13 +1,16 @@
 import RecipeForm from "@/components/RecipeForm";
 import { requireUser } from "@/lib/auth";
-import { getAllIngredients, getFacets } from "@/lib/queries";
+import { getFacets, getPantryIngredients } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New recipe" };
 
 export default async function NewRecipePage() {
-  await requireUser();
-  const [facets, ingredients] = await Promise.all([getFacets(), getAllIngredients()]);
+  const user = await requireUser();
+  const [facets, ingredients] = await Promise.all([
+    getFacets(user.householdId),
+    getPantryIngredients(user.householdId),
+  ]);
 
   return (
     <div className="pt-4 md:pt-8">

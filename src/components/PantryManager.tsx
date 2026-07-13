@@ -30,7 +30,7 @@ export default function PantryManager({ ingredients }: { ingredients: PantryIngr
   const onHandCount = optimistic.filter((i) => i.onHand).length;
 
   return (
-    <div className="space-y-5">
+    <div data-tour="pantry-manager" className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <form
           className="flex gap-2"

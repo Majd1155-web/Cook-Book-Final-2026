@@ -110,6 +110,38 @@ export default function RecipeForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const shotRef = useRef<HTMLInputElement>(null);
+  const [shotBusy, setShotBusy] = useState(false);
+
+  async function importFromScreenshot(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setShotBusy(true);
+    setImportError(null);
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const imageDataUrl = canvas.toDataURL("image/jpeg", 0.82);
+      const res = await fetch("/api/ai/photo-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageDataUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Import failed");
+      applyDraft(data.draft, "Read from your screenshot — check the quantities, then save.");
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Import failed");
+    } finally {
+      setShotBusy(false);
+      if (shotRef.current) shotRef.current.value = "";
+    }
+  }
+
   async function importFromUrl() {
     const url = importUrl.trim();
     if (!url) return;
@@ -206,15 +238,15 @@ export default function RecipeForm({
     <div className="mx-auto max-w-3xl space-y-10">
       {/* URL import (new recipes only) */}
       {!initial && (
-        <section className="card space-y-2 p-4">
+        <section data-tour="import-anywhere" className="card space-y-2 p-4">
           <p className="eyebrow flex items-center gap-1.5">
-            <IconSparkle size={13} /> Import from a link
+            <IconSparkle size={13} /> Import from anywhere
           </p>
           <div className="flex gap-2">
             <input
               className="input flex-1"
               type="url"
-              placeholder="Paste any recipe URL — AI fills the form"
+              placeholder="Paste an Instagram reel, TikTok, YouTube, or recipe URL"
               value={importUrl}
               onChange={(e) => setImportUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && importFromUrl()}
@@ -228,6 +260,18 @@ export default function RecipeForm({
               {importing ? "Reading…" : "Import"}
             </button>
           </div>
+          <div className="flex items-center gap-2 text-xs text-ink-faint">
+            <span>or</span>
+            <button
+              className="font-semibold text-terracotta hover:underline disabled:opacity-50"
+              onClick={() => shotRef.current?.click()}
+              disabled={shotBusy || importing}
+            >
+              {shotBusy ? "Reading screenshot…" : "import from a screenshot"}
+            </button>
+            <span className="hidden sm:inline">— recipe caption, cookbook page, even just the dish</span>
+          </div>
+          <input ref={shotRef} type="file" accept="image/*" hidden onChange={importFromScreenshot} />
           {importError && <p className="text-sm text-terracotta-deep">{importError}</p>}
         </section>
       )}
@@ -377,7 +421,7 @@ export default function RecipeForm({
       </section>
 
       {/* ingredients */}
-      <section>
+      <section data-tour="editor-ingredients">
         <div className="mb-1 flex items-baseline justify-between">
           <h2 className="font-display text-2xl font-semibold tracking-tight">Ingredients</h2>
           <p className="text-xs text-ink-faint">Weigh in grams when you can — nutrition stays precise.</p>

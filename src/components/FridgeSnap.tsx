@@ -90,7 +90,7 @@ export default function FridgeSnap() {
   }
 
   return (
-    <div className="card overflow-hidden">
+    <div data-tour="fridge-snap" className="card overflow-hidden">
       <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
         <div className="flex-1">
           <p className="eyebrow flex items-center gap-1.5">

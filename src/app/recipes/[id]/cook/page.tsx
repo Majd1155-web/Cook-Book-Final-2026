@@ -7,9 +7,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Cook mode" };
 
 export default async function CookPage({ params }: { params: { id: string } }) {
-  await requireUser();
-  const recipe = await prisma.recipe.findUnique({
-    where: { id: params.id },
+  const user = await requireUser();
+  const recipe = await prisma.recipe.findFirst({
+    where: { id: params.id, householdId: user.householdId },
     include: {
       steps: { orderBy: { order: "asc" } },
       ingredients: { orderBy: { order: "asc" }, include: { ingredient: { select: { name: true } } } },

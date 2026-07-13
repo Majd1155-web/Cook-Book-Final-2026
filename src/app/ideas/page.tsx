@@ -7,11 +7,11 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Ideas" };
 
 export default async function IdeasPage() {
-  await requireUser();
-  const pantry = await prisma.ingredient.findMany({
-    where: { onHand: true },
-    select: { name: true },
-    orderBy: { name: "asc" },
+  const user = await requireUser();
+  const pantry = await prisma.pantryItem.findMany({
+    where: { householdId: user.householdId },
+    include: { ingredient: { select: { name: true } } },
+    orderBy: { ingredient: { name: "asc" } },
   });
 
   return (
@@ -34,7 +34,9 @@ export default async function IdeasPage() {
         )}
       </div>
 
-      <IdeasWizard pantry={pantry.map((p) => p.name)} />
+      <div data-tour="ideas-wizard">
+        <IdeasWizard pantry={pantry.map((p) => p.ingredient.name)} />
+      </div>
     </div>
   );
 }

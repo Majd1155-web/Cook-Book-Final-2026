@@ -1,17 +1,17 @@
 import { notFound } from "next/navigation";
 import RecipeForm from "@/components/RecipeForm";
 import { requireUser } from "@/lib/auth";
-import { getAllIngredients, getFacets, getRecipe } from "@/lib/queries";
+import { getFacets, getPantryIngredients, getRecipe } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Edit recipe" };
 
 export default async function EditRecipePage({ params }: { params: { id: string } }) {
-  await requireUser();
+  const user = await requireUser();
   const [recipe, facets, ingredients] = await Promise.all([
-    getRecipe(params.id),
-    getFacets(),
-    getAllIngredients(),
+    getRecipe(user.householdId, params.id),
+    getFacets(user.householdId),
+    getPantryIngredients(user.householdId),
   ]);
   if (!recipe) notFound();
 

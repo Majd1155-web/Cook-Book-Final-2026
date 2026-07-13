@@ -1,8 +1,15 @@
-/** Read-side data access: browse/search, related recipes, pantry matches, plan. */
+/**
+ * Read-side data access. TENANT ISOLATION RULE: every function takes the
+ * caller's householdId (from the verified session) as its first argument and
+ * scopes every query with it — no cross-household reads are possible through
+ * this module. The only intentionally shared tables are the global nutrition
+ * dictionary (Ingredient/NutritionCache), which contains no user content.
+ */
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
-import { addDays } from "./format";
-import { toGrams, unitKind, unitLabel, type PortionInfo } from "./units";
+import { addDays, toISODate } from "./format";
+import { computeRecipeNutrition } from "./nutrition";
+import { toGrams, unitDef, unitKind, type PortionInfo } from "./units";
 
 export interface RecipeFilters {
   q?: string;
@@ -18,8 +25,8 @@ export const cardInclude = {
   updatedBy: { select: { id: true, name: true } },
 } satisfies Prisma.RecipeInclude;
 
-export async function getRecipes(filters: RecipeFilters) {
-  const where: Prisma.RecipeWhereInput = {};
+export async function getRecipes(householdId: string, filters: RecipeFilters) {
+  const where: Prisma.RecipeWhereInput = { householdId };
   if (filters.q) {
     where.OR = [
       { title: { contains: filters.q, mode: "insensitive" } },
@@ -48,14 +55,15 @@ export async function getRecipes(filters: RecipeFilters) {
   return recipes;
 }
 
-export async function getFacets() {
+export async function getFacets(householdId: string) {
   const [tags, cuisines] = await Promise.all([
     prisma.tag.findMany({
+      where: { householdId },
       orderBy: { name: "asc" },
       include: { _count: { select: { recipes: true } } },
     }),
     prisma.recipe.findMany({
-      where: { cuisine: { not: "" } },
+      where: { householdId, cuisine: { not: "" } },
       select: { cuisine: true },
       distinct: ["cuisine"],
       orderBy: { cuisine: "asc" },
@@ -64,9 +72,9 @@ export async function getFacets() {
   return { tags, cuisines: cuisines.map((c) => c.cuisine) };
 }
 
-export async function getRecipe(id: string) {
-  return prisma.recipe.findUnique({
-    where: { id },
+export async function getRecipe(householdId: string, id: string) {
+  return prisma.recipe.findFirst({
+    where: { id, householdId },
     include: {
       tags: { include: { tag: true } },
       createdBy: { select: { id: true, name: true } },
@@ -90,9 +98,9 @@ export async function getRecipe(id: string) {
 }
 
 /** Related recipes scored by shared tags (×2), same cuisine (×2), shared ingredients (×1). */
-export async function getRelatedRecipes(recipeId: string, limit = 3) {
-  const current = await prisma.recipe.findUnique({
-    where: { id: recipeId },
+export async function getRelatedRecipes(householdId: string, recipeId: string, limit = 3) {
+  const current = await prisma.recipe.findFirst({
+    where: { id: recipeId, householdId },
     include: { tags: true, ingredients: { select: { ingredientId: true } } },
   });
   if (!current) return [];
@@ -101,7 +109,7 @@ export async function getRelatedRecipes(recipeId: string, limit = 3) {
   const ingIds = new Set(current.ingredients.map((i) => i.ingredientId));
 
   const others = await prisma.recipe.findMany({
-    where: { id: { not: recipeId } },
+    where: { householdId, id: { not: recipeId } },
     include: {
       ...cardInclude,
       ingredients: { select: { ingredientId: true } },
@@ -123,21 +131,59 @@ export async function getRelatedRecipes(recipeId: string, limit = 3) {
     .map((x) => x.recipe);
 }
 
-/** "What can I make" — rank recipes by how many ingredients are on hand. */
-export async function getPantryMatches() {
-  const recipes = await prisma.recipe.findMany({
-    include: {
-      ...cardInclude,
-      ingredients: { include: { ingredient: { select: { id: true, name: true, onHand: true } } } },
-    },
+/* ── Pantry ───────────────────────────────────────────────────── */
+
+/** On-hand ingredient ids for a household. */
+export async function getPantrySet(householdId: string): Promise<Set<string>> {
+  const items = await prisma.pantryItem.findMany({
+    where: { householdId },
+    select: { ingredientId: true },
   });
+  return new Set(items.map((i) => i.ingredientId));
+}
+
+/**
+ * The household's ingredient universe: everything used in its recipes plus
+ * everything explicitly added to the pantry — never other households' names.
+ */
+export async function getPantryIngredients(householdId: string) {
+  const [used, pantry] = await Promise.all([
+    prisma.ingredient.findMany({
+      where: { recipeLines: { some: { recipe: { householdId } } } },
+      select: { id: true, name: true },
+    }),
+    prisma.pantryItem.findMany({
+      where: { householdId },
+      include: { ingredient: { select: { id: true, name: true } } },
+    }),
+  ]);
+  const onHand = new Set(pantry.map((p) => p.ingredientId));
+  const map = new Map<string, { id: string; name: string; onHand: boolean }>();
+  for (const i of used) map.set(i.id, { id: i.id, name: i.name, onHand: onHand.has(i.id) });
+  for (const p of pantry)
+    map.set(p.ingredient.id, { id: p.ingredient.id, name: p.ingredient.name, onHand: true });
+  return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** "What can I make" — rank household recipes by on-hand coverage. */
+export async function getPantryMatches(householdId: string) {
+  const [recipes, onHand] = await Promise.all([
+    prisma.recipe.findMany({
+      where: { householdId },
+      include: {
+        ...cardInclude,
+        ingredients: { include: { ingredient: { select: { id: true, name: true } } } },
+      },
+    }),
+    getPantrySet(householdId),
+  ]);
 
   return recipes
     .map((r) => {
       const total = r.ingredients.length;
-      const have = r.ingredients.filter((l) => l.ingredient.onHand).length;
+      const have = r.ingredients.filter((l) => onHand.has(l.ingredient.id)).length;
       const missing = r.ingredients
-        .filter((l) => !l.ingredient.onHand)
+        .filter((l) => !onHand.has(l.ingredient.id))
         .map((l) => l.ingredient.name);
       return { recipe: r, total, have, missing, ratio: total ? have / total : 0 };
     })
@@ -145,15 +191,11 @@ export async function getPantryMatches() {
     .sort((a, b) => b.ratio - a.ratio || a.missing.length - b.missing.length);
 }
 
-export async function getAllIngredients() {
-  return prisma.ingredient.findMany({ orderBy: { name: "asc" } });
-}
-
 /* ── Meal plan + shopping consolidation ───────────────────────── */
 
-export async function getWeekPlan(monday: Date) {
+export async function getWeekPlan(householdId: string, monday: Date) {
   return prisma.mealPlanEntry.findMany({
-    where: { date: { gte: monday, lte: addDays(monday, 6) } },
+    where: { householdId, date: { gte: monday, lte: addDays(monday, 6) } },
     include: {
       recipe: {
         select: { id: true, title: true, imageUrl: true, servings: true, prepMin: true, cookMin: true },
@@ -169,13 +211,10 @@ export interface ConsolidatedItem {
   unit: string;
 }
 
-/**
- * Consolidate ingredient lines across planned recipes, scaled to planned
- * servings. Masses are summed in grams, volumes in ml, counts per unit.
- */
-export async function consolidateWeek(monday: Date): Promise<ConsolidatedItem[]> {
+/** Consolidate a week's planned ingredients (scaled to planned servings). */
+export async function consolidateWeek(householdId: string, monday: Date): Promise<ConsolidatedItem[]> {
   const entries = await prisma.mealPlanEntry.findMany({
-    where: { date: { gte: monday, lte: addDays(monday, 6) } },
+    where: { householdId, date: { gte: monday, lte: addDays(monday, 6) } },
     include: {
       recipe: {
         include: {
@@ -207,14 +246,12 @@ export async function consolidateWeek(monday: Date): Promise<ConsolidatedItem[]>
         cur.qty += grams ?? 0;
         acc.set(key, cur);
       } else if (kind === "volume") {
-        const def = unitLabel(line.unit);
-        // sum in ml
-        const ml = qty * (unitToMl(line.unit) ?? 1);
+        const def = unitDef(line.unit);
+        const ml = qty * (def?.kind === "volume" ? def.toBase : 1);
         const key = `${name}|ml`;
         const cur = acc.get(key) ?? { name, qty: 0, kind: "volume" as const, unit: "ml" };
         cur.qty += ml;
         acc.set(key, cur);
-        void def;
       } else {
         const key = `${name}|${line.unit}`;
         const cur = acc.get(key) ?? { name, qty: 0, kind: "count" as const, unit: line.unit };
@@ -239,11 +276,58 @@ export async function consolidateWeek(monday: Date): Promise<ConsolidatedItem[]>
   });
 }
 
-import { unitDef } from "./units";
-function unitToMl(unit: string): number | null {
-  const def = unitDef(unit);
-  return def?.kind === "volume" ? def.toBase : null;
-}
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
+}
+
+/* ── Weekly nutrition (health dashboard) ──────────────────────── */
+
+export interface DayNutrition {
+  dateISO: string;
+  meals: number;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+}
+
+/**
+ * Per-day nutrition of the planned week, assuming one serving per planned
+ * meal per person (USDA-derived values from each recipe).
+ */
+export async function getWeekNutrition(householdId: string, monday: Date): Promise<DayNutrition[]> {
+  const entries = await prisma.mealPlanEntry.findMany({
+    where: { householdId, date: { gte: monday, lte: addDays(monday, 6) } },
+    include: {
+      recipe: {
+        include: {
+          ingredients: { include: { ingredient: { include: { nutrition: true } } } },
+        },
+      },
+    },
+  });
+
+  const days: DayNutrition[] = Array.from({ length: 7 }, (_, i) => ({
+    dateISO: toISODate(addDays(monday, i)),
+    meals: 0,
+    calories: 0,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+    fiber: 0,
+  }));
+
+  for (const entry of entries) {
+    const day = days.find((d) => d.dateISO === toISODate(entry.date));
+    if (!day) continue;
+    const n = computeRecipeNutrition(entry.recipe.ingredients, entry.recipe.servings);
+    day.meals += 1;
+    day.calories += n.perServing.calories ?? 0;
+    day.protein += n.perServing.protein ?? 0;
+    day.carbs += n.perServing.carbs ?? 0;
+    day.fat += n.perServing.fat ?? 0;
+    day.fiber += n.perServing.fiber ?? 0;
+  }
+  return days;
 }

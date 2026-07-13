@@ -131,6 +131,58 @@ export async function aiJson<T>(opts: AiCallOpts): Promise<T> {
   throw lastErr instanceof Error ? lastErr : new Error("AI call failed");
 }
 
+/** Call the configured AI and return plain text (chat-style responses). */
+export async function aiText(opts: AiCallOpts): Promise<string> {
+  if (!aiConfigured()) throw new Error(AI_NOT_CONFIGURED_MSG);
+  if (process.env.GEMINI_API_KEY) {
+    const key = process.env.GEMINI_API_KEY;
+    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: opts.system }] },
+          contents: [{ role: "user", parts: [{ text: opts.user }] }],
+          generationConfig: {
+            temperature: opts.temperature ?? 0.6,
+            maxOutputTokens: opts.maxTokens ?? 2048,
+          },
+        }),
+      }
+    );
+    if (!res.ok) throw new Error(`Gemini ${res.status}`);
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts
+      ?.map((p: any) => p.text ?? "")
+      .join("");
+    if (!text) throw new Error("Empty response");
+    return text.trim();
+  }
+  const key = process.env.OPENAI_API_KEY!;
+  const base = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
+  const model = process.env.AI_MODEL || "gpt-4o-mini";
+  const res = await fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: opts.system },
+        { role: "user", content: opts.user },
+      ],
+      temperature: opts.temperature ?? 0.6,
+      max_tokens: opts.maxTokens ?? 2048,
+    }),
+  });
+  if (!res.ok) throw new Error(`AI provider ${res.status}`);
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content;
+  if (!text) throw new Error("Empty response");
+  return String(text).trim();
+}
+
 /* ── Shared recipe-draft shape (AI output → editor prefill) ───── */
 
 export interface AiRecipeDraft {

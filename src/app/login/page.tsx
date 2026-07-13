@@ -1,30 +1,33 @@
 "use client";
 
+import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { APP_NAME, APP_TAGLINE } from "@/lib/config";
 
 function LoginForm() {
-  const router = useRouter();
   const params = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // NextAuth redirects back here with ?error=... when credentials fail.
+  const authError = params.get("error");
+  const [error, setError] = useState<string | null>(
+    authError ? "That email and password don't match an account." : null
+  );
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const res = await signIn("credentials", { email, password, redirect: false });
-    setBusy(false);
-    if (res?.error) {
-      setError("That email and password don't match our two accounts.");
-      return;
-    }
-    router.push(params.get("callbackUrl") ?? "/");
-    router.refresh();
+    // Server-driven flow: the auth endpoint sets the session cookie and
+    // issues the redirect in the same response — nothing client-side can
+    // race, cache, or strand us on this screen.
+    const raw = params.get("callbackUrl") ?? "/";
+    const safe = raw.startsWith("/") && !raw.startsWith("//") ? raw : "/";
+    await signIn("credentials", { email, password, callbackUrl: safe });
   }
 
   const [first, ...rest] = APP_NAME.split("&");
@@ -33,7 +36,7 @@ function LoginForm() {
     <div className="flex min-h-[88vh] items-center justify-center">
       <div className="rise w-full max-w-sm">
         <div className="mb-10 text-center">
-          <p className="eyebrow mb-4">A cookbook for two</p>
+          <p className="eyebrow mb-4">Welcome back</p>
           <h1 className="font-display text-5xl font-semibold tracking-tight">
             {rest.length ? (
               <>
@@ -55,6 +58,7 @@ function LoginForm() {
               id="email"
               type="email"
               required
+              autoFocus
               autoComplete="email"
               className="input"
               value={email}
@@ -79,12 +83,16 @@ function LoginForm() {
             </p>
           )}
           <button type="submit" disabled={busy} className="btn-primary w-full !py-3">
-            {busy ? "Checking…" : "Into the kitchen"}
+            {busy ? "Opening the kitchen…" : "Into the kitchen"}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-xs text-ink-faint">
-          Accounts are created with <code>npm run db:seed</code> — no sign-ups here.
+        <p className="mt-6 text-center text-sm text-ink-soft">
+          New here?{" "}
+          <Link href="/signup" className="font-semibold text-terracotta hover:underline">
+            Create an account
+          </Link>{" "}
+          — start your own kitchen or join one with an invite code.
         </p>
       </div>
     </div>

@@ -7,8 +7,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Shopping list" };
 
 export default async function ShoppingPage() {
-  await requireUser();
+  const user = await requireUser();
   const items = await prisma.shoppingListItem.findMany({
+    where: { householdId: user.householdId },
     orderBy: [{ checked: "asc" }, { createdAt: "asc" }],
   });
 
@@ -16,11 +17,12 @@ export default async function ShoppingPage() {
     <div className="space-y-8 pt-4 md:pt-8">
       <AutoRefresh intervalMs={20000} />
       <div className="mx-auto max-w-xl">
-        <p className="eyebrow">Shared between you two</p>
+        <p className="eyebrow">Shared with your kitchen</p>
         <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight md:text-5xl">
           Shopping list
         </h1>
       </div>
+      <div data-tour="shopping-list">
       <ShoppingList
         items={items.map((i) => ({
           id: i.id,
@@ -30,6 +32,7 @@ export default async function ShoppingPage() {
           checked: i.checked,
         }))}
       />
+      </div>
     </div>
   );
 }

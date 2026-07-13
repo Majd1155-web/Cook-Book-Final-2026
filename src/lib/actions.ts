@@ -1,14 +1,29 @@
 "use server";
 
-/** All mutations. Every action requires a signed-in user. */
+/**
+ * All mutations. TENANT ISOLATION RULE: every action derives householdId from
+ * the verified session (never from client input) and scopes reads/writes
+ * with it; cross-household rows are unreachable (updateMany/deleteMany with
+ * householdId, or explicit ownership assertions before nested writes).
+ */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "./auth";
 import { prisma } from "./db";
 import { ensureCached, resolveIngredient, type NutrientValues } from "./fdc";
+import { makeInviteCode } from "./invite";
 import { consolidateWeek } from "./queries";
 import { normalizeUnit } from "./units";
+
+/** Throws unless the recipe belongs to the caller's household. */
+async function assertRecipeInHousehold(recipeId: string, householdId: string) {
+  const r = await prisma.recipe.findFirst({
+    where: { id: recipeId, householdId },
+    select: { id: true },
+  });
+  if (!r) throw new Error("Recipe not found");
+}
 
 /* ── Recipes ──────────────────────────────────────────────────── */
 
@@ -46,7 +61,7 @@ export async function saveRecipe(raw: RecipeInput): Promise<{ error?: string }> 
   }
   const input = parsed.data;
 
-  // Upsert ingredient rows by normalized name.
+  // Upsert ingredient rows by normalized name (global nutrition dictionary).
   const ingredientIds: string[] = [];
   for (const line of input.ingredients) {
     const name = line.name.toLowerCase().trim();
@@ -70,7 +85,10 @@ export async function saveRecipe(raw: RecipeInput): Promise<{ error?: string }> 
 
   let recipeId = input.id;
   if (recipeId) {
-    const exists = await prisma.recipe.findUnique({ where: { id: recipeId }, select: { id: true } });
+    const exists = await prisma.recipe.findFirst({
+      where: { id: recipeId, householdId: user.householdId },
+      select: { id: true },
+    });
     if (!exists) return { error: "Recipe not found" };
     await prisma.recipe.update({
       where: { id: recipeId },
@@ -84,23 +102,24 @@ export async function saveRecipe(raw: RecipeInput): Promise<{ error?: string }> 
     });
   } else {
     const created = await prisma.recipe.create({
-      data: { ...core, createdById: user.id },
+      data: { ...core, createdById: user.id, householdId: user.householdId },
     });
     recipeId = created.id;
   }
 
-  // Steps
   await prisma.recipeStep.createMany({
     data: input.steps.map((text, i) => ({ recipeId: recipeId!, order: i, text })),
   });
 
-  // Tags
   for (const name of Array.from(new Set(input.tags))) {
-    const tag = await prisma.tag.upsert({ where: { name }, update: {}, create: { name } });
+    const tag = await prisma.tag.upsert({
+      where: { householdId_name: { householdId: user.householdId, name } },
+      update: {},
+      create: { householdId: user.householdId, name },
+    });
     await prisma.recipeTag.create({ data: { recipeId: recipeId!, tagId: tag.id } });
   }
 
-  // Ingredient lines
   await prisma.recipeIngredient.createMany({
     data: input.ingredients.map((line, i) => ({
       recipeId: recipeId!,
@@ -126,18 +145,24 @@ export async function saveRecipe(raw: RecipeInput): Promise<{ error?: string }> 
 }
 
 export async function deleteRecipe(id: string) {
-  await requireUser();
-  await prisma.recipe.delete({ where: { id } });
+  const user = await requireUser();
+  await prisma.recipe.deleteMany({ where: { id, householdId: user.householdId } });
   revalidatePath("/recipes");
   revalidatePath("/");
   redirect("/recipes");
 }
 
 export async function toggleFavorite(id: string) {
-  await requireUser();
-  const r = await prisma.recipe.findUnique({ where: { id }, select: { isFavorite: true } });
+  const user = await requireUser();
+  const r = await prisma.recipe.findFirst({
+    where: { id, householdId: user.householdId },
+    select: { isFavorite: true },
+  });
   if (!r) return;
-  await prisma.recipe.update({ where: { id }, data: { isFavorite: !r.isFavorite } });
+  await prisma.recipe.updateMany({
+    where: { id, householdId: user.householdId },
+    data: { isFavorite: !r.isFavorite },
+  });
   revalidatePath("/recipes");
   revalidatePath(`/recipes/${id}`);
   revalidatePath("/");
@@ -149,6 +174,7 @@ export async function addComment(recipeId: string, body: string) {
   const user = await requireUser();
   const text = body.trim();
   if (!text || text.length > 2000) return;
+  await assertRecipeInHousehold(recipeId, user.householdId);
   await prisma.comment.create({ data: { recipeId, userId: user.id, body: text } });
   revalidatePath(`/recipes/${recipeId}`);
 }
@@ -161,7 +187,7 @@ export async function deleteComment(commentId: string) {
   revalidatePath(`/recipes/${c.recipeId}`);
 }
 
-/* ── Nutrition match fixes ────────────────────────────────────── */
+/* ── Nutrition match fixes (shared dictionary) ────────────────── */
 
 export async function fixMatch(ingredientId: string, fdcId: number, recipeId?: string) {
   await requireUser();
@@ -218,6 +244,7 @@ export async function logCook(
   photoUrl?: string | null
 ) {
   const user = await requireUser();
+  await assertRecipeInHousehold(recipeId, user.householdId);
   const r = Math.max(1, Math.min(5, Math.round(rating)));
   await prisma.cookLog.create({
     data: {
@@ -241,37 +268,59 @@ export async function deleteCookLog(logId: string) {
   revalidatePath("/");
 }
 
-/* ── Pantry ───────────────────────────────────────────────────── */
+/* ── Pantry (household-scoped) ────────────────────────────────── */
 
 export async function setOnHand(ingredientId: string, onHand: boolean) {
-  await requireUser();
-  await prisma.ingredient.update({ where: { id: ingredientId }, data: { onHand } });
+  const user = await requireUser();
+  if (onHand) {
+    await prisma.pantryItem.upsert({
+      where: {
+        householdId_ingredientId: { householdId: user.householdId, ingredientId },
+      },
+      update: {},
+      create: { householdId: user.householdId, ingredientId },
+    });
+  } else {
+    await prisma.pantryItem.deleteMany({
+      where: { householdId: user.householdId, ingredientId },
+    });
+  }
   revalidatePath("/pantry");
 }
 
 export async function addPantryIngredient(name: string) {
-  await requireUser();
+  const user = await requireUser();
   const clean = name.toLowerCase().trim();
-  if (!clean) return;
-  await prisma.ingredient.upsert({
+  if (!clean || clean.length > 80) return;
+  const ing = await prisma.ingredient.upsert({
     where: { name: clean },
-    update: { onHand: true },
-    create: { name: clean, onHand: true },
+    update: {},
+    create: { name: clean },
+  });
+  await prisma.pantryItem.upsert({
+    where: { householdId_ingredientId: { householdId: user.householdId, ingredientId: ing.id } },
+    update: {},
+    create: { householdId: user.householdId, ingredientId: ing.id },
   });
   revalidatePath("/pantry");
 }
 
 /** Bulk-add detected ingredients (Fridge Snap) as on-hand. */
 export async function addManyPantry(names: string[]) {
-  await requireUser();
+  const user = await requireUser();
   const clean = Array.from(
     new Set(names.map((n) => n.toLowerCase().trim()).filter((n) => n && n.length <= 80))
   ).slice(0, 40);
   for (const name of clean) {
-    await prisma.ingredient.upsert({
+    const ing = await prisma.ingredient.upsert({
       where: { name },
-      update: { onHand: true },
-      create: { name, onHand: true },
+      update: {},
+      create: { name },
+    });
+    await prisma.pantryItem.upsert({
+      where: { householdId_ingredientId: { householdId: user.householdId, ingredientId: ing.id } },
+      update: {},
+      create: { householdId: user.householdId, ingredientId: ing.id },
     });
   }
   revalidatePath("/pantry");
@@ -279,17 +328,24 @@ export async function addManyPantry(names: string[]) {
 }
 
 export async function clearPantry() {
-  await requireUser();
-  await prisma.ingredient.updateMany({ where: { onHand: true }, data: { onHand: false } });
+  const user = await requireUser();
+  await prisma.pantryItem.deleteMany({ where: { householdId: user.householdId } });
   revalidatePath("/pantry");
 }
 
 /* ── Meal plan ────────────────────────────────────────────────── */
 
-export async function addPlanEntry(dateISO: string, slot: "BREAKFAST" | "LUNCH" | "DINNER", recipeId: string, servings: number) {
-  await requireUser();
+export async function addPlanEntry(
+  dateISO: string,
+  slot: "BREAKFAST" | "LUNCH" | "DINNER",
+  recipeId: string,
+  servings: number
+) {
+  const user = await requireUser();
+  await assertRecipeInHousehold(recipeId, user.householdId);
   await prisma.mealPlanEntry.create({
     data: {
+      householdId: user.householdId,
       date: new Date(`${dateISO}T00:00:00.000Z`),
       slot,
       recipeId,
@@ -300,51 +356,122 @@ export async function addPlanEntry(dateISO: string, slot: "BREAKFAST" | "LUNCH" 
 }
 
 export async function removePlanEntry(id: string) {
-  await requireUser();
-  await prisma.mealPlanEntry.delete({ where: { id } }).catch(() => {});
+  const user = await requireUser();
+  await prisma.mealPlanEntry.deleteMany({ where: { id, householdId: user.householdId } });
   revalidatePath("/plan");
 }
 
 /* ── Shopping list ────────────────────────────────────────────── */
 
 export async function addShoppingItem(name: string, quantity?: number | null, unit?: string) {
-  await requireUser();
+  const user = await requireUser();
   const clean = name.trim();
   if (!clean) return;
   await prisma.shoppingListItem.create({
-    data: { name: clean, quantity: quantity ?? null, unit: unit?.trim() ?? "" },
+    data: {
+      householdId: user.householdId,
+      name: clean,
+      quantity: quantity ?? null,
+      unit: unit?.trim() ?? "",
+    },
   });
   revalidatePath("/shopping");
 }
 
 export async function toggleShoppingItem(id: string, checked: boolean) {
-  await requireUser();
-  await prisma.shoppingListItem.update({ where: { id }, data: { checked } }).catch(() => {});
+  const user = await requireUser();
+  await prisma.shoppingListItem.updateMany({
+    where: { id, householdId: user.householdId },
+    data: { checked },
+  });
   revalidatePath("/shopping");
 }
 
 export async function deleteShoppingItem(id: string) {
-  await requireUser();
-  await prisma.shoppingListItem.delete({ where: { id } }).catch(() => {});
+  const user = await requireUser();
+  await prisma.shoppingListItem.deleteMany({ where: { id, householdId: user.householdId } });
   revalidatePath("/shopping");
 }
 
 export async function clearCheckedItems() {
-  await requireUser();
-  await prisma.shoppingListItem.deleteMany({ where: { checked: true } });
+  const user = await requireUser();
+  await prisma.shoppingListItem.deleteMany({
+    where: { householdId: user.householdId, checked: true },
+  });
   revalidatePath("/shopping");
 }
 
-/** Consolidates the given week's planned recipes into the shared shopping list. */
 export async function generateShoppingFromWeek(mondayISO: string): Promise<{ added: number }> {
-  await requireUser();
+  const user = await requireUser();
   const monday = new Date(`${mondayISO}T00:00:00.000Z`);
-  const items = await consolidateWeek(monday);
+  const items = await consolidateWeek(user.householdId, monday);
   if (items.length) {
     await prisma.shoppingListItem.createMany({
-      data: items.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit })),
+      data: items.map((i) => ({
+        householdId: user.householdId,
+        name: i.name,
+        quantity: i.quantity,
+        unit: i.unit,
+      })),
     });
   }
   revalidatePath("/shopping");
   return { added: items.length };
+}
+
+/* ── Household management ─────────────────────────────────────── */
+
+export async function renameHousehold(name: string) {
+  const user = await requireUser();
+  if (user.role !== "OWNER") return { error: "Only the kitchen owner can rename it." };
+  const clean = name.trim().slice(0, 60);
+  if (!clean) return { error: "Give it a name." };
+  await prisma.household.update({ where: { id: user.householdId }, data: { name: clean } });
+  revalidatePath("/household");
+  return {};
+}
+
+export async function regenerateInviteCode() {
+  const user = await requireUser();
+  if (user.role !== "OWNER") return { error: "Only the kitchen owner can rotate the code." };
+  await prisma.household.update({
+    where: { id: user.householdId },
+    data: { inviteCode: makeInviteCode() },
+  });
+  revalidatePath("/household");
+  return {};
+}
+
+/* ── Health profile ───────────────────────────────────────────── */
+
+const HealthProfileSchema = z.object({
+  sex: z.enum(["FEMALE", "MALE"]),
+  birthYear: z.coerce.number().int().min(1920).max(new Date().getFullYear() - 10),
+  heightCm: z.coerce.number().min(100).max(250),
+  weightKg: z.coerce.number().min(30).max(300),
+  activity: z.enum(["SEDENTARY", "LIGHT", "MODERATE", "ACTIVE", "VERY_ACTIVE"]),
+  goal: z.enum(["LOSE", "MAINTAIN", "GAIN"]),
+});
+
+export type HealthProfileInput = z.input<typeof HealthProfileSchema>;
+
+export async function saveHealthProfile(raw: HealthProfileInput) {
+  const user = await requireUser();
+  const parsed = HealthProfileSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { error: parsed.error.errors[0]?.message ?? "Check the values" };
+  }
+  await prisma.healthProfile.upsert({
+    where: { userId: user.id },
+    update: parsed.data,
+    create: { userId: user.id, ...parsed.data },
+  });
+  revalidatePath("/health");
+  return {};
+}
+
+export async function clearCoachHistory() {
+  const user = await requireUser();
+  await prisma.coachMessage.deleteMany({ where: { userId: user.id } });
+  revalidatePath("/health");
 }

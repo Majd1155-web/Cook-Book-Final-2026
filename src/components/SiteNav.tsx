@@ -9,21 +9,38 @@ import {
   IconBook,
   IconCalendar,
   IconCart,
+  IconHeart,
   IconLogout,
   IconPlus,
   IconSparkle,
 } from "./Icons";
 
-const LINKS = [
+const DESKTOP_LINKS = [
   { href: "/recipes", label: "Recipes", icon: IconBook },
   { href: "/pantry", label: "Pantry", icon: IconBasket },
   { href: "/ideas", label: "Ideas", icon: IconSparkle },
   { href: "/plan", label: "Plan", icon: IconCalendar },
   { href: "/shopping", label: "Shopping", icon: IconCart },
+  { href: "/health", label: "Health", icon: IconHeart },
 ];
+
+/* Mobile keeps five tabs; Pantry lives inside Recipes/Ideas flows there. */
+const MOBILE_LINKS = [
+  { href: "/recipes", label: "Recipes", icon: IconBook },
+  { href: "/plan", label: "Plan", icon: IconCalendar },
+  { href: "/ideas", label: "Ideas", icon: IconSparkle },
+  { href: "/health", label: "Health", icon: IconHeart },
+  { href: "/shopping", label: "Shopping", icon: IconCart },
+];
+
+const AUTH_ROUTES = ["/login", "/signup"];
 
 export default function SiteNav({ userName }: { userName: string }) {
   const pathname = usePathname();
+  // Auth screens stand alone — no chrome until you're in.
+  if (AUTH_ROUTES.some((r) => pathname === r || pathname.startsWith(r + "/"))) {
+    return null;
+  }
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(href + "/");
 
@@ -49,8 +66,8 @@ export default function SiteNav({ userName }: { userName: string }) {
             {wordmark}
           </Link>
 
-          <nav className="hidden items-center gap-1 md:flex">
-            {LINKS.map(({ href, label }) => (
+          <nav data-tour="nav" className="hidden items-center gap-1 md:flex">
+            {DESKTOP_LINKS.map(({ href, label }) => (
               <Link
                 key={href}
                 href={href}
@@ -70,12 +87,13 @@ export default function SiteNav({ userName }: { userName: string }) {
               <IconPlus size={16} />
               <span className="hidden sm:inline">New recipe</span>
             </Link>
-            <span
-              className="hidden h-9 w-9 select-none items-center justify-center rounded-full bg-olive text-sm font-semibold text-cream sm:flex"
-              title={userName}
+            <Link
+              href="/household"
+              className="flex h-9 w-9 select-none items-center justify-center rounded-full bg-olive text-sm font-semibold text-cream transition-transform hover:scale-105"
+              title={`${userName} — household settings`}
             >
               {userName.slice(0, 1).toUpperCase()}
-            </span>
+            </Link>
             <button
               className="btn-icon"
               title="Sign out"
@@ -88,9 +106,9 @@ export default function SiteNav({ userName }: { userName: string }) {
       </header>
 
       {/* mobile bottom tab bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line-soft bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
+      <nav data-tour="nav" className="fixed inset-x-0 bottom-0 z-40 border-t border-line-soft bg-cream/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         <div className="mx-auto flex max-w-md items-stretch justify-around">
-          {LINKS.map(({ href, label, icon: Icon }) => {
+          {MOBILE_LINKS.map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
             const isIdeas = href === "/ideas";
             return (

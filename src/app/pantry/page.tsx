@@ -5,14 +5,17 @@ import { IconSparkle } from "@/components/Icons";
 import PantryManager from "@/components/PantryManager";
 import { requireUser } from "@/lib/auth";
 import { formatMinutes } from "@/lib/format";
-import { getAllIngredients, getPantryMatches } from "@/lib/queries";
+import { getPantryIngredients, getPantryMatches } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Pantry" };
 
 export default async function PantryPage() {
-  await requireUser();
-  const [ingredients, matches] = await Promise.all([getAllIngredients(), getPantryMatches()]);
+  const user = await requireUser();
+  const [ingredients, matches] = await Promise.all([
+    getPantryIngredients(user.householdId),
+    getPantryMatches(user.householdId),
+  ]);
 
   return (
     <div className="space-y-10 pt-4 md:pt-8">
@@ -33,7 +36,7 @@ export default async function PantryPage() {
         ingredients={ingredients.map((i) => ({ id: i.id, name: i.name, onHand: i.onHand }))}
       />
 
-      <section>
+      <section data-tour="pantry-matches">
         <h2 className="mb-5 flex items-center gap-2 font-display text-3xl font-semibold tracking-tight">
           <IconSparkle size={24} className="text-terracotta" /> What can we make?
         </h2>
