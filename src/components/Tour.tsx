@@ -207,16 +207,10 @@ export default function Tour() {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
   const ttW = Math.min(360, vw - 24);
+  const centered = !rect;
 
-  let tooltipStyle: React.CSSProperties;
-  if (!rect) {
-    tooltipStyle = {
-      top: "50%",
-      left: "50%",
-      transform: "translate(-50%, -50%)",
-      width: ttW,
-    };
-  } else {
+  let tooltipStyle: React.CSSProperties = {};
+  if (rect) {
     const below = rect.top + rect.height + PAD + 14;
     const fitsBelow = below + tooltipH + 12 < vh;
     const above = rect.top - PAD - 14 - tooltipH;
@@ -225,8 +219,54 @@ export default function Tour() {
       Math.max(12, rect.left + rect.width / 2 - ttW / 2),
       vw - ttW - 12
     );
-    tooltipStyle = { top, left, width: ttW };
+    tooltipStyle = { top, left, width: ttW, maxHeight: vh - 24, overflowY: "auto" };
   }
+
+  const card = (
+    <>
+      <div className="flex items-start justify-between gap-3">
+        <p className="eyebrow">
+          {index + 1} of {TOUR_STEPS.length}
+        </p>
+        <button
+          className="text-ink-faint transition-colors hover:text-terracotta"
+          title="End tour"
+          onClick={() => finish("skipped")}
+        >
+          <IconX size={15} />
+        </button>
+      </div>
+      <h3 className="mt-1.5 font-display text-xl font-semibold leading-snug tracking-tight">
+        {step.title}
+      </h3>
+      <p className="mt-2 text-sm leading-relaxed text-ink-soft">{step.body}</p>
+
+      <div className="mt-4 flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+          {TOUR_STEPS.map((_, i) => (
+            <span
+              key={i}
+              className={`h-1.5 rounded-full transition-all duration-300 ${
+                i === index
+                  ? "w-4 bg-terracotta"
+                  : i < index
+                    ? "w-1.5 bg-terracotta/40"
+                    : "w-1.5 bg-line"
+              }`}
+            />
+          ))}
+        </div>
+        {index > 0 && (
+          <button className="btn-icon !h-9 !w-9 shrink-0" title="Back" onClick={back}>
+            <IconChevronLeft size={15} />
+          </button>
+        )}
+        <button className="btn-primary shrink-0 !px-4 !py-2 !text-sm" onClick={next}>
+          {isLast ? "Finish" : "Next"} {!isLast && <IconChevronRight size={14} />}
+        </button>
+      </div>
+    </>
+  );
 
   return (
     <div className="fixed inset-0 z-[90]" aria-live="polite">
@@ -250,58 +290,34 @@ export default function Tour() {
       {/* click-catcher so the page underneath isn't interactive mid-tour */}
       <div className="absolute inset-0" onClick={next} />
 
-      {/* tooltip */}
-      <div
-        ref={tooltipRef}
-        key={index}
-        className={`rise absolute rounded-soft border border-line-soft bg-cream p-5 shadow-warm-lg transition-opacity duration-200 ${
-          ready ? "opacity-100" : "opacity-0"
-        }`}
-        style={tooltipStyle}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <p className="eyebrow">
-            {index + 1} of {TOUR_STEPS.length}
-          </p>
-          <button
-            className="text-ink-faint transition-colors hover:text-terracotta"
-            title="End tour"
-            onClick={() => finish("skipped")}
+      {/* tooltip — centered steps use a flex wrapper (no transforms, so the
+          entrance animation can never push the card off-screen) */}
+      {centered ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+          <div
+            ref={tooltipRef}
+            key={index}
+            className={`rise pointer-events-auto max-h-[85vh] w-full max-w-sm overflow-y-auto rounded-soft border border-line-soft bg-cream p-5 shadow-warm-lg transition-opacity duration-200 ${
+              ready ? "opacity-100" : "opacity-0"
+            }`}
+            onClick={(e) => e.stopPropagation()}
           >
-            <IconX size={15} />
-          </button>
-        </div>
-        <h3 className="mt-1.5 font-display text-xl font-semibold leading-snug tracking-tight">
-          {step.title}
-        </h3>
-        <p className="mt-2 text-sm leading-relaxed text-ink-soft">{step.body}</p>
-
-        <div className="mt-4 flex items-center gap-2">
-          <div className="flex flex-1 gap-1">
-            {TOUR_STEPS.map((_, i) => (
-              <span
-                key={i}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  i === index
-                    ? "w-4 bg-terracotta"
-                    : i < index
-                      ? "w-1.5 bg-terracotta/40"
-                      : "w-1.5 bg-line"
-                }`}
-              />
-            ))}
+            {card}
           </div>
-          {index > 0 && (
-            <button className="btn-icon !h-9 !w-9" title="Back" onClick={back}>
-              <IconChevronLeft size={15} />
-            </button>
-          )}
-          <button className="btn-primary !px-4 !py-2 !text-sm" onClick={next}>
-            {isLast ? "Finish" : "Next"} {!isLast && <IconChevronRight size={14} />}
-          </button>
         </div>
-      </div>
+      ) : (
+        <div
+          ref={tooltipRef}
+          key={index}
+          className={`rise absolute rounded-soft border border-line-soft bg-cream p-5 shadow-warm-lg transition-opacity duration-200 ${
+            ready ? "opacity-100" : "opacity-0"
+          }`}
+          style={tooltipStyle}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {card}
+        </div>
+      )}
     </div>
   );
 }

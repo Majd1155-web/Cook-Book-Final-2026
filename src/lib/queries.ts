@@ -331,3 +331,76 @@ export async function getWeekNutrition(householdId: string, monday: Date): Promi
   }
   return days;
 }
+
+/* ── Progress (weight trend, streaks, adherence) ─────────────── */
+
+export interface ProgressStats {
+  metrics: { id: string; dateISO: string; weightKg: number }[];
+  delta30d: number | null;
+  cookingStreak: number;
+  adherence7d: number; // 0–1: fraction of the last 7 days with planned meals
+}
+
+export async function getProgressStats(userId: string, householdId: string): Promise<ProgressStats> {
+  const since = new Date();
+  since.setUTCDate(since.getUTCDate() - 90);
+
+  // Defensive: if the generated Prisma client predates the BodyMetric model,
+  // degrade to empty weight data instead of crashing the whole Health page.
+  const bodyMetricClient = (prisma as any).bodyMetric;
+  if (!bodyMetricClient) {
+    console.error(
+      "[health] Prisma client is out of date (no BodyMetric model). Run: npx prisma generate && npm run db:migrate, then restart."
+    );
+  }
+
+  const [metrics, logs, planned] = await Promise.all([
+    bodyMetricClient
+      ? (bodyMetricClient.findMany({
+          where: { userId, date: { gte: since } },
+          orderBy: { date: "asc" },
+        }) as ReturnType<typeof prisma.bodyMetric.findMany>)
+      : Promise.resolve([]),
+    prisma.cookLog.findMany({
+      where: { recipe: { householdId } },
+      orderBy: { cookedAt: "desc" },
+      take: 120,
+      select: { cookedAt: true },
+    }),
+    prisma.mealPlanEntry.findMany({
+      where: {
+        householdId,
+        date: { gte: new Date(Date.now() - 7 * 86400000), lte: new Date() },
+      },
+      select: { date: true },
+    }),
+  ]);
+
+  // 30-day weight delta (vs the closest entry ≥25 days back)
+  let delta30d: number | null = null;
+  if (metrics.length >= 2) {
+    const last = metrics[metrics.length - 1];
+    const cutoff = new Date(last.date).getTime() - 25 * 86400000;
+    const past = [...metrics].reverse().find((m) => new Date(m.date).getTime() <= cutoff);
+    if (past) delta30d = Math.round((last.weightKg - past.weightKg) * 10) / 10;
+  }
+
+  // Cooking streak: consecutive days (ending today or yesterday) with a cook log
+  const dayKeys = new Set(logs.map((l) => toISODate(l.cookedAt)));
+  let cookingStreak = 0;
+  const cursor = new Date();
+  if (!dayKeys.has(toISODate(cursor))) cursor.setUTCDate(cursor.getUTCDate() - 1);
+  while (dayKeys.has(toISODate(cursor))) {
+    cookingStreak++;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+
+  const plannedDays = new Set(planned.map((p) => toISODate(p.date))).size;
+
+  return {
+    metrics: metrics.map((m) => ({ id: m.id, dateISO: toISODate(m.date), weightKg: m.weightKg })),
+    delta30d,
+    cookingStreak,
+    adherence7d: Math.min(1, plannedDays / 7),
+  };
+}

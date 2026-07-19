@@ -14,9 +14,18 @@ export interface ProfileValues {
   goal: keyof typeof GOAL_LABELS;
 }
 
+/** While editing, number fields may be empty — never a forced 0. */
+type DraftValues = Omit<ProfileValues, "birthYear" | "heightCm" | "weightKg"> & {
+  birthYear: number | "";
+  heightCm: number | "";
+  weightKg: number | "";
+};
+
+const numOrEmpty = (raw: string): number | "" => (raw === "" ? "" : Number(raw));
+
 export default function HealthProfileForm({ initial }: { initial: ProfileValues | null }) {
   const [open, setOpen] = useState(!initial);
-  const [v, setV] = useState<ProfileValues>(
+  const [v, setV] = useState<DraftValues>(
     initial ?? {
       sex: "FEMALE",
       birthYear: 1995,
@@ -32,6 +41,10 @@ export default function HealthProfileForm({ initial }: { initial: ProfileValues 
 
   function submit() {
     setError(null);
+    if (v.birthYear === "" || v.heightCm === "" || v.weightKg === "") {
+      setError("Fill in every field first.");
+      return;
+    }
     startTransition(async () => {
       const res = await saveHealthProfile(v as HealthProfileInput);
       if (res?.error) setError(res.error);
@@ -71,17 +84,17 @@ export default function HealthProfileForm({ initial }: { initial: ProfileValues 
         <div>
           <label className="label">Birth year</label>
           <input type="number" className="input" min={1920} max={2016} value={v.birthYear}
-            onChange={(e) => setV({ ...v, birthYear: Number(e.target.value) })} />
+            onChange={(e) => setV({ ...v, birthYear: numOrEmpty(e.target.value) })} />
         </div>
         <div>
           <label className="label">Height (cm)</label>
           <input type="number" className="input" min={100} max={250} value={v.heightCm}
-            onChange={(e) => setV({ ...v, heightCm: Number(e.target.value) })} />
+            onChange={(e) => setV({ ...v, heightCm: numOrEmpty(e.target.value) })} />
         </div>
         <div>
           <label className="label">Weight (kg)</label>
           <input type="number" className="input" min={30} max={300} step="0.5" value={v.weightKg}
-            onChange={(e) => setV({ ...v, weightKg: Number(e.target.value) })} />
+            onChange={(e) => setV({ ...v, weightKg: numOrEmpty(e.target.value) })} />
         </div>
         <div className="col-span-2 sm:col-span-1">
           <label className="label">Activity</label>

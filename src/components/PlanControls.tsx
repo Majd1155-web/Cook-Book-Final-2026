@@ -27,7 +27,7 @@ export function AddEntry({
 }) {
   const [open, setOpen] = useState(false);
   const [recipeId, setRecipeId] = useState("");
-  const [servings, setServings] = useState(2);
+  const [servings, setServings] = useState<number | "">(2);
   const [pending, startTransition] = useTransition();
 
   if (!open) {
@@ -67,16 +67,16 @@ export function AddEntry({
           max={32}
           className="input !w-16 !px-2 !py-1.5 !text-xs"
           value={servings}
-          onChange={(e) => setServings(Number(e.target.value))}
+          onChange={(e) => setServings(e.target.value === "" ? "" : Number(e.target.value))}
           title="Servings"
         />
         <span className="text-[10px] text-ink-faint">servings</span>
         <button
           className="btn-primary ml-auto !px-3 !py-1.5 !text-xs"
-          disabled={!recipeId || pending}
+          disabled={!recipeId || servings === "" || pending}
           onClick={() =>
             startTransition(async () => {
-              await addPlanEntry(dateISO, slot, recipeId, servings);
+              await addPlanEntry(dateISO, slot, recipeId, Number(servings) || 2);
               setOpen(false);
               setRecipeId("");
             })

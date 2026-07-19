@@ -6,7 +6,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { toISODate, weekStart } from "@/lib/format";
 import { computeTargets, HEALTH_DISCLAIMER } from "@/lib/health";
-import { getWeekNutrition } from "@/lib/queries";
+import { getProgressStats, getWeekNutrition } from "@/lib/queries";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -51,7 +51,10 @@ export async function POST(req: Request) {
   ]);
 
   const monday = weekStart(new Date());
-  const week = await getWeekNutrition(su.householdId, monday);
+  const [week, progress] = await Promise.all([
+    getWeekNutrition(su.householdId, monday),
+    getProgressStats(su.id, su.householdId),
+  ]);
   const targets = profile ? computeTargets(profile) : null;
 
   const context = {
@@ -87,6 +90,12 @@ export async function POST(req: Request) {
         fiberG: Math.round(d.fiber),
       })),
     recentlyCooked: recentLogs.map((l) => ({ title: l.recipe.title, rating: l.rating })),
+    progress: {
+      weightLog30d: progress.metrics.slice(-8).map((m) => ({ date: m.dateISO, kg: m.weightKg })),
+      weightDelta30dKg: progress.delta30d,
+      cookingStreakDays: progress.cookingStreak,
+      planAdherence7d: Math.round(progress.adherence7d * 100) + "%",
+    },
   };
 
   const transcript = history
@@ -103,7 +112,7 @@ ${transcript || "(first message)"}
 USER: ${message}`;
 
   try {
-    const reply = await aiText({ system: SYSTEM, user, temperature: 0.6, maxTokens: 1024 });
+    const reply = await aiText({ system: SYSTEM, user, temperature: 0.6, maxTokens: 4096 });
     await prisma.coachMessage.createMany({
       data: [
         { userId: su.id, role: "user", content: message },

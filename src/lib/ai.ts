@@ -27,9 +27,32 @@ interface AiCallOpts {
 
 /* ── Gemini ───────────────────────────────────────────────────── */
 
-async function callGemini(opts: AiCallOpts): Promise<string> {
+/**
+ * Google retires model names on the free tier without much warning, so we
+ * never hard-depend on one. Candidates are tried in order; the first that
+ * answers is cached for the rest of the process. GEMINI_MODEL (env) always
+ * gets first try.
+ */
+const GEMINI_FALLBACKS = [
+  "gemini-flash-latest", // rolling alias — always points at the current flash
+  "gemini-3-flash",
+  "gemini-3.0-flash",
+  "gemini-2.5-flash", // still works for keys created before mid-2026
+  "gemini-flash-lite-latest",
+];
+let workingGeminiModel: string | null = null;
+
+function geminiCandidates(): string[] {
+  const list = [
+    ...(workingGeminiModel ? [workingGeminiModel] : []),
+    ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []),
+    ...GEMINI_FALLBACKS,
+  ];
+  return Array.from(new Set(list));
+}
+
+async function geminiGenerate(opts: AiCallOpts, jsonMode: boolean): Promise<string> {
   const key = process.env.GEMINI_API_KEY!;
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const parts: object[] = [{ text: opts.user }];
   if (opts.imageDataUrl) {
     const m = opts.imageDataUrl.match(/^data:(image\/[a-z+]+);base64,([\s\S]+)$/);
@@ -37,32 +60,52 @@ async function callGemini(opts: AiCallOpts): Promise<string> {
     parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
   }
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: opts.system }] },
-        contents: [{ role: "user", parts }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: opts.temperature ?? 0.8,
-          maxOutputTokens: opts.maxTokens ?? 8192,
-        },
-      }),
+  let lastErr: Error | null = null;
+  for (const model of geminiCandidates()) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: opts.system }] },
+          contents: [{ role: "user", parts }],
+          generationConfig: {
+            ...(jsonMode ? { responseMimeType: "application/json" } : {}),
+            temperature: opts.temperature ?? 0.8,
+            maxOutputTokens: opts.maxTokens ?? 8192,
+          },
+        }),
+      }
+    );
+
+    if (res.ok) {
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts
+        ?.map((p: any) => p.text ?? "")
+        .join("");
+      if (!text) throw new Error("Gemini returned an empty response");
+      workingGeminiModel = model;
+      return text;
     }
-  );
-  if (!res.ok) {
+
     const body = await res.text();
+    // Retired/unknown model → quietly try the next candidate.
+    if (res.status === 404 || /no longer available|not found/i.test(body)) {
+      console.warn(`[ai] Gemini model "${model}" unavailable — trying next candidate.`);
+      lastErr = new Error(`Gemini model ${model}: ${body.slice(0, 160)}`);
+      continue;
+    }
     throw new Error(`Gemini ${res.status}: ${body.slice(0, 300)}`);
   }
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts
-    ?.map((p: any) => p.text ?? "")
-    .join("");
-  if (!text) throw new Error("Gemini returned an empty response");
-  return text;
+  throw new Error(
+    `No Gemini model available for this API key (tried: ${geminiCandidates().join(", ")}). ` +
+      `Set GEMINI_MODEL in your env to a model your key supports. Last error: ${lastErr?.message}`
+  );
+}
+
+async function callGemini(opts: AiCallOpts): Promise<string> {
+  return geminiGenerate(opts, true);
 }
 
 /* ── OpenAI-compatible ────────────────────────────────────────── */
@@ -135,30 +178,10 @@ export async function aiJson<T>(opts: AiCallOpts): Promise<T> {
 export async function aiText(opts: AiCallOpts): Promise<string> {
   if (!aiConfigured()) throw new Error(AI_NOT_CONFIGURED_MSG);
   if (process.env.GEMINI_API_KEY) {
-    const key = process.env.GEMINI_API_KEY;
-    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: opts.system }] },
-          contents: [{ role: "user", parts: [{ text: opts.user }] }],
-          generationConfig: {
-            temperature: opts.temperature ?? 0.6,
-            maxOutputTokens: opts.maxTokens ?? 2048,
-          },
-        }),
-      }
+    return geminiGenerate(
+      { ...opts, temperature: opts.temperature ?? 0.6, maxTokens: opts.maxTokens ?? 4096 },
+      false
     );
-    if (!res.ok) throw new Error(`Gemini ${res.status}`);
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts
-      ?.map((p: any) => p.text ?? "")
-      .join("");
-    if (!text) throw new Error("Empty response");
-    return text.trim();
   }
   const key = process.env.OPENAI_API_KEY!;
   const base = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");

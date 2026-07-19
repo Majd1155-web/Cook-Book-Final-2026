@@ -9,7 +9,8 @@ import {
   HEALTH_REFERENCES,
   type Targets,
 } from "@/lib/health";
-import { getWeekNutrition, type DayNutrition } from "@/lib/queries";
+import { getProgressStats, getWeekNutrition, type DayNutrition } from "@/lib/queries";
+import WeightTracker from "@/components/WeightTracker";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Health" };
@@ -18,7 +19,7 @@ export default async function HealthPage() {
   const user = await requireUser();
   const monday = weekStart(new Date());
 
-  const [profile, week, coachHistory] = await Promise.all([
+  const [profile, week, coachHistory, progress] = await Promise.all([
     prisma.healthProfile.findUnique({ where: { userId: user.id } }),
     getWeekNutrition(user.householdId, monday),
     prisma.coachMessage.findMany({
@@ -26,6 +27,7 @@ export default async function HealthPage() {
       orderBy: { createdAt: "asc" },
       take: 50,
     }),
+    getProgressStats(user.id, user.householdId),
   ]);
 
   const targets = profile ? computeTargets(profile) : null;
@@ -66,6 +68,41 @@ export default async function HealthPage() {
             </span>
           </h2>
           <WeekBoard week={week} targets={targets} />
+        </div>
+      </section>
+
+      {/* progress */}
+      <section data-tour="health-progress">
+        <h2 className="mb-3 font-display text-2xl font-semibold tracking-tight">Your progress</h2>
+        <div className="grid gap-6 lg:grid-cols-[1fr_260px]">
+          <WeightTracker
+            entries={progress.metrics.map((m) => ({ id: m.id, dateISO: m.dateISO, weightKg: m.weightKg }))}
+            delta30d={progress.delta30d}
+          />
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-1">
+            <div className="card p-5 text-center lg:text-left">
+              <p className="font-display text-5xl font-semibold tracking-tight text-terracotta">
+                {progress.cookingStreak}
+              </p>
+              <p className="mt-1 text-xs uppercase tracking-wider text-ink-soft">
+                day cooking streak
+              </p>
+              <p className="mt-1 text-[11px] text-ink-faint">
+                Days in a row someone in the kitchen logged a cook.
+              </p>
+            </div>
+            <div className="card p-5 text-center lg:text-left">
+              <p className="font-display text-5xl font-semibold tracking-tight text-olive-deep">
+                {Math.round(progress.adherence7d * 100)}%
+              </p>
+              <p className="mt-1 text-xs uppercase tracking-wider text-ink-soft">
+                plan adherence, 7 days
+              </p>
+              <p className="mt-1 text-[11px] text-ink-faint">
+                Share of the last week with meals actually planned.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 

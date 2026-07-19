@@ -9,7 +9,9 @@
     "lint": "next lint",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate deploy",
-    "db:seed": "tsx --env-file=.env prisma/seed.ts"
+    "db:seed": "tsx --env-file=.env prisma/seed.ts",
+    "predev": "prisma generate",
+    "prebuild": "prisma generate"
   },
   "prisma": {
     "seed": "tsx --env-file=.env prisma/seed.ts"

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import AutoRefresh from "@/components/AutoRefresh";
 import { IconChevronLeft, IconChevronRight } from "@/components/Icons";
+import AiPlanner from "@/components/AiPlanner";
 import { AddEntry, PlanEntry, SendToShopping } from "@/components/PlanControls";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -21,6 +22,7 @@ export default async function PlanPage({ searchParams }: { searchParams: { week?
   const mondayISO = toISODate(monday);
   const todayISO = toISODate(new Date());
 
+  const profile = await prisma.healthProfile.findUnique({ where: { userId: user.id } });
   const [entries, recipes] = await Promise.all([
     getWeekPlan(user.householdId, monday),
     prisma.recipe.findMany({
@@ -50,6 +52,8 @@ export default async function PlanPage({ searchParams }: { searchParams: { week?
         </div>
         <SendToShopping mondayISO={mondayISO} />
       </div>
+
+      <AiPlanner hasProfile={!!profile} />
 
       {/* week navigation */}
       <div className="flex items-center gap-3">

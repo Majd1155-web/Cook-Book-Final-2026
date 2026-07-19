@@ -4,7 +4,7 @@
  * target render as centered cards. If a target never appears (e.g. hidden on
  * this viewport), the tour skips it gracefully.
  */
-export const TOUR_VERSION = "se-tour-v1";
+export const TOUR_VERSION = "se-tour-v2";
 
 export interface TourStep {
   route: string;
@@ -89,6 +89,12 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     route: "/plan",
+    target: "plan-ai",
+    title: "20 days, planned in one tap",
+    body: "The AI planner fills up to 20 days from your own book — inventing at most a handful of new dishes it reuses like a real batch-cook — and lands each day near your calorie and protein targets. It never touches meals you've already planned.",
+  },
+  {
+    route: "/plan",
     target: "plan-shop",
     title: "One-tap shopping list",
     body: "This consolidates every planned recipe's ingredients — quantities scaled to your planned servings and merged across recipes (all the onions become one line).",
@@ -110,6 +116,12 @@ export const TOUR_STEPS: TourStep[] = [
     target: "health-week",
     title: "Your week, measured",
     body: "The meals you actually planned, scored against your targets day by day — calories in terracotta, protein in olive. No manual food logging needed.",
+  },
+  {
+    route: "/health",
+    target: "health-progress",
+    title: "Watch the body follow the plan",
+    body: "Log weigh-ins in seconds: the trend chart smooths the noise, your targets recalculate from your latest weight automatically, and streaks + plan adherence keep the habit visible.",
   },
   {
     route: "/health",

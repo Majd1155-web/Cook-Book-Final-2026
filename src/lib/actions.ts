@@ -470,6 +470,49 @@ export async function saveHealthProfile(raw: HealthProfileInput) {
   return {};
 }
 
+const WeightSchema = z.object({
+  dateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  weightKg: z.coerce.number().min(30).max(300),
+  note: z.string().trim().max(120).default(""),
+});
+
+export async function logWeight(dateISO: string, weightKg: number, note = "") {
+  const user = await requireUser();
+  if (!(prisma as any).bodyMetric) {
+    return {
+      error:
+        "Setup out of sync — stop the server, run `npx prisma generate` and `npm run db:migrate`, then restart.",
+    };
+  }
+  const parsed = WeightSchema.safeParse({ dateISO, weightKg, note });
+  if (!parsed.success) return { error: "Weight should be between 30 and 300 kg." };
+  const date = new Date(`${parsed.data.dateISO}T00:00:00.000Z`);
+  await prisma.bodyMetric.upsert({
+    where: { userId_date: { userId: user.id, date } },
+    update: { weightKg: parsed.data.weightKg, note: parsed.data.note },
+    create: { userId: user.id, date, weightKg: parsed.data.weightKg, note: parsed.data.note },
+  });
+  // Latest weigh-in keeps the profile (and therefore targets) current.
+  const latest = await prisma.bodyMetric.findFirst({
+    where: { userId: user.id },
+    orderBy: { date: "desc" },
+  });
+  if (latest) {
+    await prisma.healthProfile.updateMany({
+      where: { userId: user.id },
+      data: { weightKg: latest.weightKg },
+    });
+  }
+  revalidatePath("/health");
+  return {};
+}
+
+export async function deleteWeight(id: string) {
+  const user = await requireUser();
+  await prisma.bodyMetric.deleteMany({ where: { id, userId: user.id } });
+  revalidatePath("/health");
+}
+
 export async function clearCoachHistory() {
   const user = await requireUser();
   await prisma.coachMessage.deleteMany({ where: { userId: user.id } });

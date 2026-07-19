@@ -43,6 +43,7 @@ model User {
   cookLogs       CookLog[]
   healthProfile  HealthProfile?
   coachMessages  CoachMessage[]
+  bodyMetrics    BodyMetric[]
 }
 
 // ── Recipes
@@ -260,6 +261,19 @@ model HealthProfile {
   activity  Activity @default(LIGHT)
   goal      Goal     @default(MAINTAIN)
   updatedAt DateTime @updatedAt
+}
+
+model BodyMetric {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  date      DateTime @db.Date
+  weightKg  Float
+  note      String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([userId, date])
+  @@index([userId, date])
 }
 
 model CoachMessage {

@@ -54,9 +54,9 @@ export default function RecipeForm({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [cuisine, setCuisine] = useState(initial?.cuisine ?? "");
-  const [servings, setServings] = useState(initial?.servings ?? 4);
-  const [prepMin, setPrepMin] = useState(initial?.prepMin ?? 0);
-  const [cookMin, setCookMin] = useState(initial?.cookMin ?? 0);
+  const [servings, setServings] = useState<number | "">(initial?.servings ?? 4);
+  const [prepMin, setPrepMin] = useState<number | "">(initial?.prepMin ?? 0);
+  const [cookMin, setCookMin] = useState<number | "">(initial?.cookMin ?? 0);
   const [imageUrl, setImageUrl] = useState<string | null>(initial?.imageUrl ?? null);
   const [tags, setTags] = useState<string[]>(initial?.tags ?? []);
   const [tagInput, setTagInput] = useState("");
@@ -202,14 +202,18 @@ export default function RecipeForm({
 
   function submit() {
     setError(null);
+    if (servings === "" || Number(servings) < 1) {
+      setError("Set how many servings this makes.");
+      return;
+    }
     const input: RecipeInput = {
       id: initial?.id,
       title,
       description,
       cuisine,
-      servings,
-      prepMin,
-      cookMin,
+      servings: Number(servings),
+      prepMin: prepMin === "" ? 0 : Number(prepMin),
+      cookMin: cookMin === "" ? 0 : Number(cookMin),
       imageUrl,
       tags,
       steps: steps.map((s) => s.trim()).filter(Boolean),
@@ -333,7 +337,7 @@ export default function RecipeForm({
               max={64}
               className={inputCls}
               value={servings}
-              onChange={(e) => setServings(Number(e.target.value))}
+              onChange={(e) => setServings(e.target.value === "" ? "" : Number(e.target.value))}
             />
           </div>
           <div>
@@ -343,7 +347,7 @@ export default function RecipeForm({
               min={0}
               className={inputCls}
               value={prepMin}
-              onChange={(e) => setPrepMin(Number(e.target.value))}
+              onChange={(e) => setPrepMin(e.target.value === "" ? "" : Number(e.target.value))}
             />
           </div>
           <div>
@@ -353,7 +357,7 @@ export default function RecipeForm({
               min={0}
               className={inputCls}
               value={cookMin}
-              onChange={(e) => setCookMin(Number(e.target.value))}
+              onChange={(e) => setCookMin(e.target.value === "" ? "" : Number(e.target.value))}
             />
           </div>
         </div>

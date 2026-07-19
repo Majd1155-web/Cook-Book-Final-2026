@@ -16,6 +16,7 @@ const BodySchema = z.object({
 });
 
 export async function POST(req: Request) {
+  try {
   if (process.env.ALLOW_SIGNUPS === "false") {
     return NextResponse.json(
       { error: "Sign-ups are currently closed. Ask a member for an invite." },
@@ -76,4 +77,11 @@ export async function POST(req: Request) {
     },
   });
   return NextResponse.json({ ok: true, householdName: household.name });
+  } catch (err) {
+    console.error("[signup] failed:", err);
+    return NextResponse.json(
+      { error: "Something went wrong creating the account — check the server logs (often a missing migration: npm run db:migrate)." },
+      { status: 500 }
+    );
+  }
 }
