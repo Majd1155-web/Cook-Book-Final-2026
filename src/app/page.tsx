@@ -58,6 +58,9 @@ export default async function HomePage() {
           <Link href="/recipes/new" className="btn-ghost">
             <IconPlus size={16} /> Add a recipe
           </Link>
+          <Link href="/diary" className="btn-ghost">
+            Today's diary
+          </Link>
           <Link href="/pantry" className="btn-ghost">
             What can I make?
           </Link>

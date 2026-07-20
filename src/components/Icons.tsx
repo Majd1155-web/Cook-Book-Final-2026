@@ -64,3 +64,9 @@ export const IconCamera = (p: P) =>
   base(p, <><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13.5" r="3.5" /></>);
 export const IconArrowUp = (p: P) => base(p, <path d="M12 19V5m-6 6 6-6 6 6" />);
 export const IconArrowDown = (p: P) => base(p, <path d="M12 5v14m6-6-6 6-6-6" />);
+export const IconBowl = (p: P) =>
+  base(p, <><path d="M3.5 11h17a8.5 8.5 0 0 1-17 0Z" /><path d="M7 11c0-2 1.5-2.5 1.5-4M11.5 11c0-2 1.5-2.5 1.5-4M16 11c0-2 1.5-2.5 1.5-4" /></>);
+export const IconDrop = (p: P) =>
+  base(p, <path d="M12 3.5s6 6.6 6 10.5a6 6 0 0 1-12 0c0-3.9 6-10.5 6-10.5Z" />);
+export const IconWatch = (p: P) =>
+  base(p, <><rect x="7" y="6.5" width="10" height="11" rx="3" /><path d="M9 6.5 9.7 3h4.6L15 6.5M9 17.5 9.7 21h4.6l.7-3.5M12 10v2.5l1.8 1" /></>);

@@ -7,6 +7,7 @@ import { APP_NAME } from "@/lib/config";
 import {
   IconBasket,
   IconBook,
+  IconBowl,
   IconCalendar,
   IconCart,
   IconHeart,
@@ -17,6 +18,7 @@ import {
 
 const DESKTOP_LINKS = [
   { href: "/recipes", label: "Recipes", icon: IconBook },
+  { href: "/diary", label: "Diary", icon: IconBowl },
   { href: "/pantry", label: "Pantry", icon: IconBasket },
   { href: "/ideas", label: "Ideas", icon: IconSparkle },
   { href: "/plan", label: "Plan", icon: IconCalendar },

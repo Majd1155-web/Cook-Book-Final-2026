@@ -10,7 +10,10 @@
  */
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isMobileApp } from "@/lib/platform";
 import { TOUR_STEPS, TOUR_VERSION } from "@/lib/tourSteps";
+
+const STEPS = TOUR_STEPS.filter((s) => !s.mobileOnly || isMobileApp());
 import { IconChevronLeft, IconChevronRight, IconSparkle, IconX } from "./Icons";
 
 interface Rect {
@@ -35,8 +38,8 @@ export default function Tour() {
   const tooltipRef = useRef<HTMLDivElement>(null);
   const [tooltipH, setTooltipH] = useState(220);
 
-  const step = TOUR_STEPS[index];
-  const isLast = index === TOUR_STEPS.length - 1;
+  const step = STEPS[index];
+  const isLast = index === STEPS.length - 1;
 
   /* ── first-visit offer ── */
   useEffect(() => {
@@ -226,7 +229,7 @@ export default function Tour() {
     <>
       <div className="flex items-start justify-between gap-3">
         <p className="eyebrow">
-          {index + 1} of {TOUR_STEPS.length}
+          {index + 1} of {STEPS.length}
         </p>
         <button
           className="text-ink-faint transition-colors hover:text-terracotta"
@@ -243,7 +246,7 @@ export default function Tour() {
 
       <div className="mt-4 flex items-center gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-          {TOUR_STEPS.map((_, i) => (
+          {STEPS.map((_, i) => (
             <span
               key={i}
               className={`h-1.5 rounded-full transition-all duration-300 ${

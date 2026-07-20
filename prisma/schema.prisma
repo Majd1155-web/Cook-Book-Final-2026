@@ -44,6 +44,10 @@ model User {
   healthProfile  HealthProfile?
   coachMessages  CoachMessage[]
   bodyMetrics    BodyMetric[]
+  diaryEntries   DiaryEntry[]
+  waterLogs      WaterLog[]
+  weeklyReports  WeeklyReport[]
+  deviceMetrics  DeviceMetric[]
 }
 
 // ── Recipes
@@ -70,6 +74,7 @@ model Recipe {
   comments    Comment[]
   planEntries MealPlanEntry[]
   cookLogs    CookLog[]
+  diaryEntries DiaryEntry[]
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
 
@@ -201,6 +206,7 @@ enum Slot {
   BREAKFAST
   LUNCH
   DINNER
+  SNACK
 }
 
 model MealPlanEntry {
@@ -285,4 +291,89 @@ model CoachMessage {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// ── Food diary (per member, private)
+
+enum DiarySource {
+  RECIPE
+  AI_TEXT
+  AI_PHOTO
+  MANUAL
+}
+
+model DiaryEntry {
+  id        String      @id @default(cuid())
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  date      DateTime    @db.Date
+  slot      Slot
+  recipe    Recipe?     @relation(fields: [recipeId], references: [id], onDelete: SetNull)
+  recipeId  String?
+  servings  Float       @default(1)
+  title     String
+  // nutrition snapshot at log time (history never rewrites itself)
+  calories  Float
+  protein   Float       @default(0)
+  carbs     Float       @default(0)
+  fat       Float       @default(0)
+  fiber     Float       @default(0)
+  source    DiarySource
+  createdAt DateTime    @default(now())
+
+  @@index([userId, date])
+}
+
+model WaterLog {
+  id      String   @id @default(cuid())
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId  String
+  date    DateTime @db.Date
+  glasses Int      @default(0)
+
+  @@unique([userId, date])
+}
+
+model WeeklyReport {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  weekStart DateTime @db.Date
+  content   String
+  stats     Json
+  createdAt DateTime @default(now())
+
+  @@unique([userId, weekStart])
+}
+
+// ── Device health (skeleton — populated by the future mobile bridge)
+
+enum DeviceMetricKind {
+  STEPS
+  DISTANCE_M
+  ACTIVE_KCAL
+  SLEEP_MIN
+  HEART_RATE_AVG
+  HEART_RATE_RESTING
+  WORKOUT_MIN
+}
+
+enum DeviceSource {
+  PHONE
+  WATCH
+  MANUAL
+}
+
+model DeviceMetric {
+  id       String           @id @default(cuid())
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+  date     DateTime         @db.Date
+  kind     DeviceMetricKind
+  value    Float
+  source   DeviceSource     @default(PHONE)
+  syncedAt DateTime         @default(now())
+
+  @@unique([userId, date, kind])
+  @@index([userId, date])
 }

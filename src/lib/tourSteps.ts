@@ -4,7 +4,7 @@
  * target render as centered cards. If a target never appears (e.g. hidden on
  * this viewport), the tour skips it gracefully.
  */
-export const TOUR_VERSION = "se-tour-v2";
+export const TOUR_VERSION = "se-tour-v3";
 
 export interface TourStep {
   route: string;
@@ -12,6 +12,8 @@ export interface TourStep {
   target: string | null;
   title: string;
   body: string;
+  /** only shown when NEXT_PUBLIC_APP_PLATFORM=MOBILE */
+  mobileOnly?: boolean;
 }
 
 export const TOUR_STEPS: TourStep[] = [
@@ -106,6 +108,12 @@ export const TOUR_STEPS: TourStep[] = [
     body: "Check things off as you shop — it syncs for everyone in the household within seconds. Add one-off items on top, in plain words.",
   },
   {
+    route: "/diary",
+    target: "diary-day",
+    title: "The diary that logs itself",
+    body: "Track what you actually eat: pick from your own recipes, type “2 eggs and toast” for an instant AI estimate, or photograph the plate. Calorie and protein rings fill against your targets, water sits one tap away — and it's private to you, not the household.",
+  },
+  {
     route: "/health",
     target: "health-profile",
     title: "Targets from real science",
@@ -122,6 +130,19 @@ export const TOUR_STEPS: TourStep[] = [
     target: "health-progress",
     title: "Watch the body follow the plan",
     body: "Log weigh-ins in seconds: the trend chart smooths the noise, your targets recalculate from your latest weight automatically, and streaks + plan adherence keep the habit visible.",
+  },
+  {
+    route: "/health",
+    target: "health-report",
+    title: "Your week, written up",
+    body: "Once a week, get a short report grounded in your real numbers — average calories and protein vs targets, weight movement, water, what you cooked — plus two concrete suggestions drawn from your own book. Nothing invented.",
+  },
+  {
+    route: "/health",
+    target: "device-health",
+    title: "Your body, from your devices",
+    body: "In the mobile app, steps, sleep, and active energy flow in from the phone itself — and pairing an Apple Watch or Galaxy Watch adds heart rate and workouts. It's all preview here until the mobile bridge lands.",
+    mobileOnly: true,
   },
   {
     route: "/health",

@@ -513,6 +513,104 @@ export async function deleteWeight(id: string) {
   revalidatePath("/health");
 }
 
+/* ── Food diary (per member) ──────────────────────────────────── */
+
+const AdhocEntrySchema = z.object({
+  dateISO: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  slot: z.enum(["BREAKFAST", "LUNCH", "DINNER", "SNACK"]),
+  title: z.string().trim().min(1).max(120),
+  calories: z.coerce.number().min(1).max(5000),
+  protein: z.coerce.number().min(0).max(500).default(0),
+  carbs: z.coerce.number().min(0).max(1000).default(0),
+  fat: z.coerce.number().min(0).max(500).default(0),
+  fiber: z.coerce.number().min(0).max(200).default(0),
+  source: z.enum(["AI_TEXT", "AI_PHOTO", "MANUAL"]),
+});
+
+/** Log an ad-hoc food (AI-estimated or manual values). */
+export async function addDiaryFood(raw: z.input<typeof AdhocEntrySchema>) {
+  const user = await requireUser();
+  const parsed = AdhocEntrySchema.safeParse(raw);
+  if (!parsed.success) return { error: "Check the values — calories are required." };
+  const b = parsed.data;
+  await prisma.diaryEntry.create({
+    data: {
+      userId: user.id,
+      date: new Date(`${b.dateISO}T00:00:00.000Z`),
+      slot: b.slot,
+      title: b.title,
+      calories: b.calories,
+      protein: b.protein,
+      carbs: b.carbs,
+      fat: b.fat,
+      fiber: b.fiber,
+      source: b.source,
+    },
+  });
+  revalidatePath("/diary");
+  revalidatePath("/health");
+  return {};
+}
+
+/** Log servings of one of the household's recipes (nutrition snapshotted). */
+export async function addDiaryRecipe(
+  dateISO: string,
+  slot: "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK",
+  recipeId: string,
+  servings: number
+) {
+  const user = await requireUser();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return { error: "Bad date" };
+  const s = Math.max(0.25, Math.min(10, Number(servings) || 1));
+  const recipe = await prisma.recipe.findFirst({
+    where: { id: recipeId, householdId: user.householdId },
+    include: { ingredients: { include: { ingredient: { include: { nutrition: true } } } } },
+  });
+  if (!recipe) return { error: "Recipe not found" };
+  const { computeRecipeNutrition } = await import("./nutrition");
+  const n = computeRecipeNutrition(recipe.ingredients, recipe.servings);
+  await prisma.diaryEntry.create({
+    data: {
+      userId: user.id,
+      date: new Date(`${dateISO}T00:00:00.000Z`),
+      slot,
+      recipeId: recipe.id,
+      servings: s,
+      title: recipe.title,
+      calories: Math.round((n.perServing.calories ?? 0) * s),
+      protein: Math.round((n.perServing.protein ?? 0) * s * 10) / 10,
+      carbs: Math.round((n.perServing.carbs ?? 0) * s * 10) / 10,
+      fat: Math.round((n.perServing.fat ?? 0) * s * 10) / 10,
+      fiber: Math.round((n.perServing.fiber ?? 0) * s * 10) / 10,
+      source: "RECIPE",
+    },
+  });
+  revalidatePath("/diary");
+  revalidatePath("/health");
+  return {};
+}
+
+export async function deleteDiaryEntry(id: string) {
+  const user = await requireUser();
+  await prisma.diaryEntry.deleteMany({ where: { id, userId: user.id } });
+  revalidatePath("/diary");
+  revalidatePath("/health");
+}
+
+export async function setWaterGlasses(dateISO: string, glasses: number) {
+  const user = await requireUser();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return;
+  const { clampGlasses } = await import("./diary");
+  const g = clampGlasses(glasses);
+  const date = new Date(`${dateISO}T00:00:00.000Z`);
+  await prisma.waterLog.upsert({
+    where: { userId_date: { userId: user.id, date } },
+    update: { glasses: g },
+    create: { userId: user.id, date, glasses: g },
+  });
+  revalidatePath("/diary");
+}
+
 export async function clearCoachHistory() {
   const user = await requireUser();
   await prisma.coachMessage.deleteMany({ where: { userId: user.id } });

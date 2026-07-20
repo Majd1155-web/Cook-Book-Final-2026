@@ -404,3 +404,38 @@ export async function getProgressStats(userId: string, householdId: string): Pro
     adherence7d: Math.min(1, plannedDays / 7),
   };
 }
+
+/* ── Food diary reads ────────────────────────────────────────── */
+
+export async function getDiaryDay(userId: string, dateISO: string) {
+  const date = new Date(`${dateISO}T00:00:00.000Z`);
+  const [entries, water] = await Promise.all([
+    prisma.diaryEntry.findMany({
+      where: { userId, date },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.waterLog.findUnique({ where: { userId_date: { userId, date } } }),
+  ]);
+  return { entries, glasses: water?.glasses ?? 0 };
+}
+
+/** Per-day diary totals for the last `days` days (report + coach fuel). */
+export async function getDiaryWeek(userId: string, monday: Date) {
+  const entries = await prisma.diaryEntry.findMany({
+    where: { userId, date: { gte: monday, lte: addDays(monday, 6) } },
+  });
+  const water = await prisma.waterLog.findMany({
+    where: { userId, date: { gte: monday, lte: addDays(monday, 6) } },
+  });
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const iso = toISODate(addDays(monday, i));
+    const dayEntries = entries.filter((e) => toISODate(e.date) === iso);
+    return {
+      dateISO: iso,
+      calories: Math.round(dayEntries.reduce((s, e) => s + e.calories, 0)),
+      protein: Math.round(dayEntries.reduce((s, e) => s + e.protein, 0)),
+      entries: dayEntries.length,
+    };
+  });
+  return { days, waterGlasses: water.map((w) => w.glasses) };
+}

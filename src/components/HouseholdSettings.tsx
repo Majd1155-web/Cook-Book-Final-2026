@@ -19,13 +19,27 @@ export default function HouseholdSettings({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  async function copyInvite() {
+  const [copiedMsg, setCopiedMsg] = useState(false);
+
+  /** Copies exactly the code — what gets pasted into the signup field. */
+  async function copyCode() {
     try {
-      await navigator.clipboard.writeText(
-        `Join my kitchen on Salt & Ember — sign up and use invite code ${inviteCode}`
-      );
+      await navigator.clipboard.writeText(inviteCode);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard unavailable */
+    }
+  }
+
+  /** Optional share text for messaging apps. */
+  async function copyInviteMessage() {
+    try {
+      await navigator.clipboard.writeText(
+        `Join my kitchen — sign up and enter invite code ${inviteCode}`
+      );
+      setCopiedMsg(true);
+      setTimeout(() => setCopiedMsg(false), 2000);
     } catch {
       /* clipboard unavailable */
     }
@@ -70,8 +84,11 @@ export default function HouseholdSettings({
           <code className="rounded-xl border border-line bg-paper px-4 py-2 font-mono text-xl tracking-[0.3em]">
             {inviteCode}
           </code>
-          <button className="btn-primary !px-4 !py-2 !text-xs" onClick={copyInvite}>
-            {copied ? <><IconCheck size={13} /> Copied</> : "Copy invite"}
+          <button className="btn-primary !px-4 !py-2 !text-xs" onClick={copyCode}>
+            {copied ? <><IconCheck size={13} /> Copied</> : "Copy code"}
+          </button>
+          <button className="btn-ghost !px-4 !py-2 !text-xs" onClick={copyInviteMessage}>
+            {copiedMsg ? <><IconCheck size={13} /> Copied</> : "Copy invite message"}
           </button>
           {isOwner && (
             <button
