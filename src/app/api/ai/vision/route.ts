@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { AI_NOT_CONFIGURED_MSG, aiConfigured, aiJson } from "@/lib/ai";
 import { authOptions } from "@/lib/auth";
+import { checkAiLimit, RATE_LIMIT_MSG } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -16,6 +17,10 @@ Respond with JSON only: {"ingredients": string[]}`;
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const rate = checkAiLimit((session.user as any).id ?? session.user.email ?? "anon", "vision");
+  if (!rate.ok) {
+    return NextResponse.json({ error: RATE_LIMIT_MSG }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } });
+  }
   if (!aiConfigured()) return NextResponse.json({ error: AI_NOT_CONFIGURED_MSG }, { status: 503 });
 
   const body = await req.json().catch(() => null);

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AI_NOT_CONFIGURED_MSG, aiConfigured, aiJson } from "@/lib/ai";
 import { authOptions } from "@/lib/auth";
+import { checkAiLimit, RATE_LIMIT_MSG } from "@/lib/ratelimit";
 import { sanitizeFoodEstimate } from "@/lib/diary";
 
 export const runtime = "nodejs";
@@ -26,6 +27,10 @@ Respond with JSON only:
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const rate = checkAiLimit((session.user as any).id ?? session.user.email ?? "anon", "foodlog");
+  if (!rate.ok) {
+    return NextResponse.json({ error: RATE_LIMIT_MSG }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } });
+  }
   if (!aiConfigured()) return NextResponse.json({ error: AI_NOT_CONFIGURED_MSG }, { status: 503 });
 
   const parsed = BodySchema.safeParse(await req.json().catch(() => null));

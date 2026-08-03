@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { APP_NAME, APP_TAGLINE } from "@/lib/config";
 import SiteNav from "@/components/SiteNav";
+import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 import Tour from "@/components/Tour";
 import "./globals.css";
 
@@ -40,6 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" className={`${fraunces.variable} ${workSans.variable}`}>
       <body>
+        <ServiceWorkerRegister />
         {session?.user && <SiteNav userName={session.user.name ?? "Cook"} />}
         {session?.user && <Tour />}
         <main className="mx-auto w-full max-w-page px-4 pb-28 pt-4 sm:px-8 md:pb-16">

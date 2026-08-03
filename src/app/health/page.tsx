@@ -10,6 +10,7 @@ import {
   type Targets,
 } from "@/lib/health";
 import { getProgressStats, getWeekNutrition, type DayNutrition } from "@/lib/queries";
+import WaterQuick from "@/components/WaterQuick";
 import WeightTracker from "@/components/WeightTracker";
 import WeeklyReportCard from "@/components/WeeklyReportCard";
 import DeviceHealth from "@/components/DeviceHealth";
@@ -65,24 +66,26 @@ export default async function HealthPage() {
         </p>
       </div>
 
-      {/* today's diary at a glance */}
-      <Link
-        href="/diary"
-        className="card flex flex-wrap items-center gap-4 p-5 transition-shadow hover:shadow-warm-lg"
-      >
-        <div className="min-w-0 flex-1">
-          <p className="eyebrow">Today's diary</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
-            {Math.round(diaryTotals.calories)} kcal · {Math.round(diaryTotals.protein)} g protein
-            <span className="ml-2 text-sm font-normal text-ink-faint">
-              {diaryTotals.entries === 0
-                ? "nothing logged yet"
-                : `${diaryTotals.entries} entr${diaryTotals.entries === 1 ? "y" : "ies"} · ${diaryToday.glasses} glasses of water`}
-            </span>
-          </p>
+      {/* today at a glance: diary numbers + one-tap water */}
+      <div className="card space-y-4 p-5">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="eyebrow">Today's diary</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
+              {Math.round(diaryTotals.calories)} kcal · {Math.round(diaryTotals.protein)} g protein
+              <span className="ml-2 text-sm font-normal text-ink-faint">
+                {diaryTotals.entries === 0
+                  ? "nothing logged yet"
+                  : `${diaryTotals.entries} entr${diaryTotals.entries === 1 ? "y" : "ies"}`}
+              </span>
+            </p>
+          </div>
+          <Link href="/diary" className="btn-primary shrink-0 !px-4 !py-2 !text-sm">
+            Open diary →
+          </Link>
         </div>
-        <span className="btn-primary !px-4 !py-2 !text-sm">Open diary →</span>
-      </Link>
+        <WaterQuick todayISO={todayISO} glasses={diaryToday.glasses} />
+      </div>
 
       {/* profile + targets */}
       <section className="grid gap-6 lg:grid-cols-2">

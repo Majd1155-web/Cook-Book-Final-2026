@@ -12,7 +12,7 @@
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
     "predev": "prisma generate",
     "prebuild": "prisma generate",
-    "test": "tsx --test tests/units.test.ts tests/format.test.ts tests/nutrition.test.ts tests/matching.test.ts tests/ai.test.ts tests/health.test.ts tests/invite.test.ts tests/diary.test.ts tests/report.test.ts"
+    "test": "tsx --test tests/units.test.ts tests/format.test.ts tests/nutrition.test.ts tests/matching.test.ts tests/ai.test.ts tests/health.test.ts tests/invite.test.ts tests/diary.test.ts tests/report.test.ts tests/ratelimit.test.ts"
   },
   "prisma": {
     "seed": "tsx --env-file=.env prisma/seed.ts"

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { AI_NOT_CONFIGURED_MSG, aiConfigured, aiText } from "@/lib/ai";
 import { authOptions } from "@/lib/auth";
+import { checkAiLimit, RATE_LIMIT_MSG } from "@/lib/ratelimit";
 import { prisma } from "@/lib/db";
 import { toISODate, weekStart } from "@/lib/format";
 import { computeTargets, HEALTH_DISCLAIMER } from "@/lib/health";
@@ -28,6 +29,10 @@ export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
   const su = session?.user as any;
   if (!su?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const rate = checkAiLimit(su.id, "coach");
+  if (!rate.ok) {
+    return NextResponse.json({ error: RATE_LIMIT_MSG }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } });
+  }
   if (!aiConfigured()) return NextResponse.json({ error: AI_NOT_CONFIGURED_MSG }, { status: 503 });
 
   const parsed = BodySchema.safeParse(await req.json().catch(() => null));

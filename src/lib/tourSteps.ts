@@ -33,7 +33,7 @@ export const TOUR_STEPS: TourStep[] = [
     route: "/",
     target: "nav",
     title: "Getting around",
-    body: "Recipes, Pantry, Ideas, Plan, Shopping, and Health are always one tap away. Your avatar opens Household settings, where members and the invite code live.",
+    body: "On your phone: Diary, Recipes, Ideas, Plan, and Health live in the tab bar — the Diary first, since it is the daily habit. Shopping, Pantry, and Household sit as quick links on the home screen (and in the top navigation on bigger screens). Your avatar opens Household settings.",
   },
   {
     route: "/recipes",

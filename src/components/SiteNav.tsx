@@ -26,13 +26,14 @@ const DESKTOP_LINKS = [
   { href: "/health", label: "Health", icon: IconHeart },
 ];
 
-/* Mobile keeps five tabs; Pantry lives inside Recipes/Ideas flows there. */
+/* The five daily surfaces earn mobile tabs; Shopping + Pantry live one tap
+   away (Home quick links, Plan page, desktop nav). */
 const MOBILE_LINKS = [
+  { href: "/diary", label: "Diary", icon: IconBowl },
   { href: "/recipes", label: "Recipes", icon: IconBook },
-  { href: "/plan", label: "Plan", icon: IconCalendar },
   { href: "/ideas", label: "Ideas", icon: IconSparkle },
+  { href: "/plan", label: "Plan", icon: IconCalendar },
   { href: "/health", label: "Health", icon: IconHeart },
-  { href: "/shopping", label: "Shopping", icon: IconCart },
 ];
 
 const AUTH_ROUTES = ["/login", "/signup"];
@@ -117,20 +118,26 @@ export default function SiteNav({ userName }: { userName: string }) {
               <Link
                 key={href}
                 href={href}
-                className={`flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[10px] font-medium transition-colors ${
-                  active ? "text-terracotta" : "text-ink-faint"
+                className={`relative flex flex-1 flex-col items-center gap-1 pb-2 pt-2.5 text-[10px] font-medium transition-colors ${
+                  active ? "text-terracotta-deep" : "text-ink-faint"
                 }`}
               >
                 {isIdeas ? (
                   <span
-                    className={`-mt-4 mb-0.5 flex h-11 w-11 items-center justify-center rounded-full shadow-lift transition-transform active:scale-90 ${
+                    className={`-mt-5 mb-0.5 flex h-12 w-12 items-center justify-center rounded-full border-4 border-cream shadow-lift transition-transform active:scale-90 ${
                       active ? "bg-terracotta-deep text-cream" : "bg-terracotta text-cream"
                     }`}
                   >
-                    <Icon size={20} strokeWidth={2} />
+                    <Icon size={21} strokeWidth={2} />
                   </span>
                 ) : (
-                  <Icon size={21} strokeWidth={active ? 2.2 : 1.8} />
+                  <span
+                    className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
+                      active ? "bg-terracotta-wash" : ""
+                    }`}
+                  >
+                    <Icon size={20} strokeWidth={active ? 2.2 : 1.8} />
+                  </span>
                 )}
                 {label}
               </Link>

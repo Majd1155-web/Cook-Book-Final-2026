@@ -9,6 +9,7 @@ import {
   type AiRecipeDraft,
 } from "@/lib/ai";
 import { authOptions } from "@/lib/auth";
+import { checkAiLimit, RATE_LIMIT_MSG } from "@/lib/ratelimit";
 import { prisma } from "@/lib/db";
 import { resolveIngredient } from "@/lib/fdc";
 import { addDays, toISODate } from "@/lib/format";
@@ -40,6 +41,10 @@ export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
   const su = session?.user as any;
   if (!su?.id || !su?.householdId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const rate = checkAiLimit(su.id, "mealplan");
+  if (!rate.ok) {
+    return NextResponse.json({ error: RATE_LIMIT_MSG }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } });
+  }
   if (!aiConfigured()) return NextResponse.json({ error: AI_NOT_CONFIGURED_MSG }, { status: 503 });
 
   const parsed = BodySchema.safeParse(await req.json().catch(() => null));

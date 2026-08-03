@@ -28,6 +28,10 @@
   ::selection {
     background: rgba(188, 75, 38, 0.22);
   }
+  button, a, select, input[type="checkbox"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
   h1, h2, h3, h4 {
     @apply font-display;
   }

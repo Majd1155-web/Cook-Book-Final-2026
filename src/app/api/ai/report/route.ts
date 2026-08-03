@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { AI_NOT_CONFIGURED_MSG, aiConfigured, aiText } from "@/lib/ai";
 import { authOptions } from "@/lib/auth";
+import { checkAiLimit, RATE_LIMIT_MSG } from "@/lib/ratelimit";
 import { prisma } from "@/lib/db";
 import { addDays, toISODate, weekStart } from "@/lib/format";
 import { computeTargets, HEALTH_DISCLAIMER } from "@/lib/health";
@@ -23,6 +24,10 @@ export async function POST() {
   const session = await getServerSession(authOptions);
   const su = session?.user as any;
   if (!su?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const rate = checkAiLimit(su.id, "report");
+  if (!rate.ok) {
+    return NextResponse.json({ error: RATE_LIMIT_MSG }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } });
+  }
   if (!aiConfigured()) return NextResponse.json({ error: AI_NOT_CONFIGURED_MSG }, { status: 503 });
 
   // Report covers the trailing 7 days ending today (Mon-anchored week label).

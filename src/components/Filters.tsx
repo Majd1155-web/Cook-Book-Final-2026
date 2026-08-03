@@ -43,8 +43,8 @@ export default function Filters({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-0 flex-1 sm:max-w-sm">
+      <div className="no-scrollbar -mx-1 flex items-center gap-3 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
+        <div className="relative w-56 shrink-0 sm:w-auto sm:min-w-0 sm:flex-1 sm:max-w-sm">
           <IconSearch
             size={17}
             className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint"
@@ -58,7 +58,7 @@ export default function Filters({
         </div>
 
         <select
-          className="input w-auto !py-2.5 text-sm"
+          className="input w-auto shrink-0 !py-2.5 text-sm"
           value={activeCuisine}
           onChange={(e) => setParam("cuisine", e.target.value || null)}
         >
@@ -71,7 +71,7 @@ export default function Filters({
         </select>
 
         <select
-          className="input w-auto !py-2.5 text-sm"
+          className="input w-auto shrink-0 !py-2.5 text-sm"
           value={maxTime}
           onChange={(e) => setParam("maxTime", e.target.value || null)}
         >
@@ -83,7 +83,7 @@ export default function Filters({
         </select>
 
         <button
-          className={`btn-ghost !py-2 ${fav ? "!border-terracotta !text-terracotta" : ""}`}
+          className={`btn-ghost shrink-0 !py-2 ${fav ? "!border-terracotta !text-terracotta" : ""}`}
           onClick={() => setParam("fav", fav ? null : "1")}
         >
           <IconHeart size={15} filled={fav} /> Favorites

@@ -5,7 +5,7 @@ import { cardInclude } from "@/lib/queries";
 import { toISODate } from "@/lib/format";
 import RecipeCard from "@/components/RecipeCard";
 import TourLauncher from "@/components/TourLauncher";
-import { IconCalendar, IconPlus, IconSparkle } from "@/components/Icons";
+import { IconBasket, IconCalendar, IconCart, IconPlus, IconSparkle, IconUsers } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
 
@@ -58,13 +58,20 @@ export default async function HomePage() {
           <Link href="/recipes/new" className="btn-ghost">
             <IconPlus size={16} /> Add a recipe
           </Link>
-          <Link href="/diary" className="btn-ghost">
-            Today's diary
-          </Link>
-          <Link href="/pantry" className="btn-ghost">
-            What can I make?
-          </Link>
           <TourLauncher />
+        </div>
+
+        {/* quick links — the surfaces that aren't in the mobile tab bar */}
+        <div className="no-scrollbar -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <Link href="/shopping" className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-cream px-3.5 py-2 text-xs font-semibold text-ink-soft transition-colors hover:border-terracotta hover:text-terracotta">
+            <IconCart size={14} /> Shopping list
+          </Link>
+          <Link href="/pantry" className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-cream px-3.5 py-2 text-xs font-semibold text-ink-soft transition-colors hover:border-terracotta hover:text-terracotta">
+            <IconBasket size={14} /> Pantry
+          </Link>
+          <Link href="/household" className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-cream px-3.5 py-2 text-xs font-semibold text-ink-soft transition-colors hover:border-terracotta hover:text-terracotta">
+            <IconUsers size={14} /> Household
+          </Link>
         </div>
       </section>
 

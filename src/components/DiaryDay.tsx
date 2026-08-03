@@ -302,20 +302,20 @@ function AddEntry({ dateISO, recipes }: { dateISO: string; recipes: { id: string
 
   return (
     <div className="card space-y-4 p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="label !mb-0 mr-1">Log to</p>
+      <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
+        <p className="label !mb-0 mr-1 shrink-0">Log to</p>
         {SLOTS.map((s) => (
           <button
             key={s}
             onClick={() => setSlot(s)}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
+            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
               slot === s ? "bg-terracotta text-cream shadow-warm" : "border border-line text-ink-soft"
             }`}
           >
             {SLOT_LABEL[s]}
           </button>
         ))}
-        <div className="ml-auto flex gap-1 text-xs font-semibold">
+        <div className="ml-auto flex shrink-0 gap-1 text-xs font-semibold">
           {(["book", "ai", "manual"] as const).map((t) => (
             <button
               key={t}

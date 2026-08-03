@@ -34,6 +34,17 @@ Branding lives in `src/lib/config.ts`.
 
 **Upgrading an existing deployment:** run `npm run db:migrate` once against Neon — the households migration backfills your current data safely.
 
+## Switching databases (Neon ⇄ Supabase ⇄ any Postgres)
+
+The app is provider-agnostic Postgres — no Neon-specific features are used. To move to
+Supabase (or anywhere): create the project, swap `DATABASE_URL` and `DIRECT_URL` in `.env`
+using the Supabase template in `.env.example` (the pooler URL needs `?pgbouncer=true`), then
+run `npx prisma migrate deploy` to create the schema and `npm run db:seed` for accounts.
+To carry existing data across, pipe a dump between the two direct URLs:
+`pg_dump "<old DIRECT_URL>" | psql "<new DIRECT_URL>"` — then deploy with the new variables.
+Photos (Vercel Blob) and auth (NextAuth) are independent of the database choice and need no
+changes; if you later want Supabase Storage for photos, only `/api/upload` would change.
+
 ## Where the health numbers come from
 
 BMR via Mifflin–St Jeor (Mifflin et al., 1990); TDEE via standard activity factors; protein via ISSN Position Stand 1.4–2.0 g/kg (Jäger et al., 2017); fiber 14 g/1,000 kcal (IOM DRI); sodium <2,300 mg (Dietary Guidelines for Americans 2020–2025); free sugars <10% energy (WHO 2015). The coach is instructed to stay within these sources, cite them, and defer medical questions to professionals. This is general nutrition information, not medical advice.
